@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -88,7 +89,7 @@ apply(from = "tauri.build.gradle.kts")
 
 val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
     doLast {
-        val keystore = releaseKeystorePath?.let { java.io.File(it) }
+        val keystore = releaseKeystorePath?.let { File(it) }
         if (!hasReleaseSigning || keystore == null || !keystore.isFile) {
             throw GradleException(
                 "Android Release signing is not configured. Provide ANDROID_KEYSTORE_PATH, " +
