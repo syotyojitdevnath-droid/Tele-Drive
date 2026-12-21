@@ -5,13 +5,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROPERTIES="$ROOT_DIR/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="$ROOT_DIR/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar"
 EXPECTED_VERSION="8.14.3"
-EXPECTED_SHA256="7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
 WRAPPER_URL="https://raw.githubusercontent.com/gradle/gradle/v${EXPECTED_VERSION}/gradle/wrapper/gradle-wrapper.jar"
+EXPECTED_SHA256="c83b3e2f57abeecb6fd1dcb89aa69b0e025c4311ba0dbf3737a12a231b16a77c"
 
 test -f "$PROPERTIES"
-DISTRIBUTION_URL="$(sed -n 's/^distributionUrl=//p' "$PROPERTIES" | head -n 1 | tr -d '\\\\')"
-[[ "$DISTRIBUTION_URL" == "https://services.gradle.org/distributions/gradle-${EXPECTED_VERSION}-bin.zip" ]] || {
-  echo "::error::Unexpected Gradle distribution URL: $DISTRIBUTION_URL"
+grep -Fqx 'distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip' "$PROPERTIES" || {
+  echo "::error::Unexpected Gradle distribution URL in $PROPERTIES"
   exit 1
 }
 
@@ -23,19 +22,18 @@ sha256_of() {
 if [[ -f "$WRAPPER_JAR" ]]; then
   CURRENT_SHA256="$(sha256_of "$WRAPPER_JAR")"
   if [[ "$CURRENT_SHA256" == "$EXPECTED_SHA256" ]]; then
-    echo "Official Gradle ${EXPECTED_VERSION} Wrapper JAR is already present."
+    echo "Gradle ${EXPECTED_VERSION} Wrapper JAR checksum verified."
     exit 0
   fi
+  echo "Replacing the non-matching Wrapper JAR with the pinned Gradle source-tag binary."
 fi
 
 mkdir -p "$(dirname "$WRAPPER_JAR")"
 TMP_JAR="$(mktemp "${TMPDIR:-/tmp}/teledrive-gradle-wrapper.XXXXXX.jar")"
 trap 'rm -f "$TMP_JAR"' EXIT
-
 curl --fail --location --show-error --retry 3 --retry-all-errors --retry-delay 2 \
   --connect-timeout 30 --max-time 180 \
   --output "$TMP_JAR" "$WRAPPER_URL"
-
 DOWNLOADED_SHA256="$(sha256_of "$TMP_JAR")"
 [[ "$DOWNLOADED_SHA256" == "$EXPECTED_SHA256" ]] || {
   echo "::error::Gradle Wrapper JAR checksum mismatch."
@@ -43,6 +41,5 @@ DOWNLOADED_SHA256="$(sha256_of "$TMP_JAR")"
   echo "Actual: $DOWNLOADED_SHA256"
   exit 1
 }
-
 install -m 0644 "$TMP_JAR" "$WRAPPER_JAR"
-echo "Verified official Gradle ${EXPECTED_VERSION} Wrapper JAR."
+echo "Downloaded and verified Gradle ${EXPECTED_VERSION} Wrapper JAR."
