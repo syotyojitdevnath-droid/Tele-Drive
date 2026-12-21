@@ -2,13 +2,15 @@ name: Build Android APK
 
 on:
   push:
+    branches:
+      - android-build-v0.1.7
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'Build type (debug or release)'
-        required: false
+        description: 'Build type'
+        required: true
         default: 'debug'
         type: choice
         options:
@@ -19,32 +21,31 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-android-${{ github.ref }}
+  group: android-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       NDK_HOME: /usr/local/lib/android/sdk/ndk/27.1.12297006
       GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
-      JAVA_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: 'npm'
+          cache: npm
 
-      - name: Install Rust stable
+      - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -57,57 +58,66 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
+          distribution: temurin
           java-version: '21'
-          distribution: 'temurin'
 
-      - name: Setup Gradle
+      - name: Install and verify Gradle Wrapper
+        run: bash scripts/prepare-gradle-wrapper.sh
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+          test -d "$ANDROID_HOME/platforms/android-36"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+
       - name: Install Android NDK
+        shell: bash
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          if [ -d "$NDK_HOME" ] && [ -f "$NDK_HOME/source.properties" ]; then
-            echo "✓ Android NDK is already installed at $NDK_HOME"
-          else
-            echo "Installing Android NDK 27.1.12297006 with retries..."
-            for attempt in 1 2 3; do
-              echo "Attempt $attempt of 3..."
-              if $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.1.12297006"; then
-                echo "✓ Android NDK installed successfully"
-                break
-              fi
-              echo "⚠ NDK install failed on attempt $attempt, cleaning temporary files and retrying in 10s..."
-              rm -rf "$ANDROID_HOME/.temp" "$ANDROID_HOME/ndk/27.1.12297006" 2>/dev/null || true
-              sleep 10
-            done
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -f "$NDK_HOME/source.properties" ]]; then
+            "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "ndk;27.1.12297006"
           fi
-          test -d "$NDK_HOME"
+          test -f "$NDK_HOME/source.properties"
 
-      - name: Restore signing key (keeps in-app updates installable)
+      - name: Validate version metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e "const p=require('./package.json'); const l=require('./package-lock.json'); const t=require('./src-tauri/tauri.conf.json'); if(p.version!=='0.1.7'||l.version!==p.version||l.packages[''].version!==p.version||t.version!==p.version) process.exit(1)"
+          grep -q '^version = "0.1.7"$' src-tauri/Cargo.toml
+
+      - name: Restore Android Release signing key
+        if: ${{ github.event.inputs.build_type == 'release' || startsWith(github.ref, 'refs/tags/v') }}
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
-          mkdir -p ~/.android
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-            echo "Using the stable signing key from secrets."
-          else
-            echo "::warning::Secret ANDROID_DEBUG_KEYSTORE_BASE64 is not set. The APK is signed with a temporary key, so it cannot update an already installed copy."
-          fi
-
-      - name: Check tag matches app version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          PKG=$(node -p "require('./package.json').version")
-          TAURI=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if [ "$TAG" != "$PKG" ] || [ "$TAG" != "$TAURI" ]; then
-            echo "::warning::Tag v$TAG differs from package.json ($PKG) / tauri.conf.json ($TAURI). Update both before tagging, otherwise the app keeps offering the same update."
-          fi
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing ANDROID_KEYSTORE_BASE64 repository secret}"
+          : "${KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD repository secret}"
+          : "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS repository secret}"
+          : "${KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD repository secret}"
+          KEYSTORE="$RUNNER_TEMP/teledrive-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
 
       - name: Install npm dependencies
         run: npm ci
-        working-directory: .
 
       - name: Build frontend
         run: npm run build
@@ -115,76 +125,77 @@ jobs:
       - name: Initialize Android project
         run: npm run tauri android init -- --ci --skip-targets-install
 
-      - name: Pre-download and verify Gradle wrapper
+      - name: Verify Gradle wrapper
+        working-directory: src-tauri/gen/android
         run: |
-          DIST_DIR="$HOME/.gradle/wrapper/dists/gradle-8.14.3-bin/cv11ve7ro1n3o1j4so8xd9n66"
-          mkdir -p "$DIST_DIR"
-          if [ ! -f "$DIST_DIR/gradle-8.14.3-bin.zip.ok" ]; then
-            echo "Pre-fetching Gradle 8.14.3 distribution..."
-            curl -fL --retry 5 --retry-delay 3 --connect-timeout 30 \
-              -o "$DIST_DIR/gradle-8.14.3-bin.zip" \
-              https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
-          fi
-          cd src-tauri/gen/android
           chmod +x gradlew
-          ./gradlew --version
+          ./gradlew --no-daemon --version
 
       - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
+          set -euo pipefail
           BUILD_TYPE="${{ github.event.inputs.build_type }}"
-          if [ -z "$BUILD_TYPE" ]; then
-            BUILD_TYPE="debug"
+          if [[ -z "$BUILD_TYPE" ]]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then BUILD_TYPE=release; else BUILD_TYPE=debug; fi
           fi
-          if [ "$BUILD_TYPE" = "debug" ]; then
+          if [[ "$BUILD_TYPE" == debug ]]; then
             npx tauri android build --apk --ci --debug
-          else
+          elif [[ "$BUILD_TYPE" == release ]]; then
             npx tauri android build --apk --ci
+          else
+            echo "::error::Unsupported build type: $BUILD_TYPE"; exit 1
           fi
+          echo "BUILD_TYPE=$BUILD_TYPE" >> "$GITHUB_ENV"
 
-      - name: Organize APK deliverables
+      - name: Verify and stage universal APK
+        shell: bash
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          mkdir -p "distribution/v${VERSION}"
-          mkdir -p release-dist/apk
-          for f in $(find src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk"); do
-            fname=$(basename "$f")
-            echo "Found APK: $f ($fname)"
-            cp "$f" "release-dist/apk/$fname"
-            if [[ "$fname" == *"release"* ]]; then
-              cp "$f" "release-dist/apk/teledrive-v${VERSION}-universal-release.apk"
-              cp "$f" "distribution/v${VERSION}/teledrive.apk"
-              echo "✓ Staged distribution/v${VERSION}/teledrive.apk"
-            fi
-            if [[ "$fname" == *"debug"* ]]; then
-              cp "$f" "release-dist/apk/teledrive-v${VERSION}-universal-debug.apk"
-              cp "$f" "release-dist/apk/teledrive.apk"
-            fi
-          done
-          if [ ! -f "distribution/v${VERSION}/teledrive.apk" ]; then
-            FIRST_APK=$(find release-dist/apk -type f -name "*.apk" | head -n 1)
-            if [ -n "$FIRST_APK" ]; then
-              cp "$FIRST_APK" "distribution/v${VERSION}/teledrive.apk"
-              echo "✓ Staged $FIRST_APK as distribution/v${VERSION}/teledrive.apk"
-            else
-              echo "::error::No APK was generated"
-              exit 1
-            fi
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TYPE="${BUILD_TYPE:-debug}"
+          APK_ROOT="src-tauri/gen/android/app/build/outputs/apk"
+          mapfile -t APKS < <(find "$APK_ROOT" -type f -path "*/universal/$TYPE/*.apk" -print | sort)
+          if [[ "${#APKS[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one universal $TYPE APK, found ${#APKS[@]}"
+            find "$APK_ROOT" -type f -name '*.apk' -print || true
+            exit 1
           fi
-          ls -lh release-dist/apk/
+          APK="${APKS[0]}"
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          if [[ "$TYPE" == release ]]; then
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          fi
+          mkdir -p release-dist/apk
+          cp "$APK" "release-dist/apk/teledrive-v${VERSION}-${TYPE}.apk"
+          if [[ "$TYPE" == release ]]; then
+            cp "$APK" release-dist/apk/teledrive.apk
+            (cd release-dist/apk && sha256sum ./*.apk > SHA256SUMS.txt)
+          fi
+          ls -lh release-dist/apk
 
-      - name: Upload Android APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: teledrive-android-apk
-          path: |
-            release-dist/apk/*.apk
-            src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
-          if-no-files-found: warn
+          name: teledrive-android-v0.1.7-${{ github.run_number }}
+          path: release-dist/apk/*
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release (the app's update checker reads this)
+      - name: Publish Android GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.5
         with:
-          files: release-dist/apk/teledrive.apk
+          name: TeleDrive ${{ github.ref_name }} (Android)
+          files: |
+            release-dist/apk/teledrive.apk
+            release-dist/apk/teledrive-v*-release.apk
+            release-dist/apk/SHA256SUMS.txt
+          fail_on_unmatched_files: true
           generate_release_notes: true
