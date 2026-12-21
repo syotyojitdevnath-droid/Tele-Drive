@@ -8,10 +8,16 @@ plugins {
 
 val tauriProperties = Properties().apply {
     val propFile = file("tauri.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
-    }
+    if (propFile.exists()) propFile.inputStream().use { load(it) }
 }
+
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = listOf(
+    releaseKeystorePath, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword
+).all { it != null }
 
 android {
     compileSdk = 36
@@ -21,8 +27,18 @@ android {
         applicationId = "com.teledrive.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1007").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.1.7")
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(requireNotNull(releaseKeystorePath))
+                storePassword = requireNotNull(releaseKeystorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -34,7 +50,7 @@ android {
         getByName("release") {
             manifestPlaceholders["usesCleartextTraffic"] = "false"
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -42,17 +58,11 @@ android {
             )
         }
     }
-    kotlinOptions {
-        jvmTarget = "1.8"
-    }
-    buildFeatures {
-        buildConfig = true
-    }
+    kotlinOptions { jvmTarget = "1.8" }
+    buildFeatures { buildConfig = true }
 }
 
-rust {
-    rootDirRel = "../../../"
-}
+rust { rootDirRel = "../../../" }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
@@ -66,3 +76,22 @@ dependencies {
 }
 
 apply(from = "tauri.build.gradle.kts")
+
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    doLast {
+        val keystore = releaseKeystorePath?.let { java.io.File(it) }
+        if (!hasReleaseSigning || keystore == null || !keystore.isFile) {
+            throw GradleException(
+                "Android Release signing is not configured. Provide ANDROID_KEYSTORE_PATH, " +
+                    "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+            )
+        }
+    }
+}
+
+tasks.configureEach {
+    val isReleasePackageTask =
+        (name.startsWith("assemble") || name.startsWith("bundle")) &&
+            name.contains("Release", ignoreCase = true)
+    if (isReleasePackageTask) dependsOn(verifyReleaseSigning)
+}
