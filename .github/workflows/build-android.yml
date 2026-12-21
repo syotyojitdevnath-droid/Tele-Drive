@@ -61,9 +61,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install and verify Gradle Wrapper
-        run: bash scripts/prepare-gradle-wrapper.sh
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
