@@ -6,6 +6,7 @@ PROPERTIES="$ROOT_DIR/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.proper
 WRAPPER_JAR="$ROOT_DIR/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar"
 EXPECTED_VERSION="8.14.3"
 EXPECTED_SHA256="7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172"
+WRAPPER_URL="https://raw.githubusercontent.com/gradle/gradle/v${EXPECTED_VERSION}/gradle/wrapper/gradle-wrapper.jar"
 
 test -f "$PROPERTIES"
 DISTRIBUTION_URL="$(sed -n 's/^distributionUrl=//p' "$PROPERTIES" | head -n 1 | tr -d '\\\\')"
@@ -30,9 +31,11 @@ fi
 mkdir -p "$(dirname "$WRAPPER_JAR")"
 TMP_JAR="$(mktemp "${TMPDIR:-/tmp}/teledrive-gradle-wrapper.XXXXXX.jar")"
 trap 'rm -f "$TMP_JAR"' EXIT
+
 curl --fail --location --show-error --retry 3 --retry-all-errors --retry-delay 2 \
   --connect-timeout 30 --max-time 180 \
-  --output "$TMP_JAR" "https://services.gradle.org/distributions/gradle-${EXPECTED_VERSION}-wrapper.jar"
+  --output "$TMP_JAR" "$WRAPPER_URL"
+
 DOWNLOADED_SHA256="$(sha256_of "$TMP_JAR")"
 [[ "$DOWNLOADED_SHA256" == "$EXPECTED_SHA256" ]] || {
   echo "::error::Gradle Wrapper JAR checksum mismatch."
@@ -40,5 +43,6 @@ DOWNLOADED_SHA256="$(sha256_of "$TMP_JAR")"
   echo "Actual: $DOWNLOADED_SHA256"
   exit 1
 }
+
 install -m 0644 "$TMP_JAR" "$WRAPPER_JAR"
-echo "Verified Gradle ${EXPECTED_VERSION} Wrapper JAR."
+echo "Verified official Gradle ${EXPECTED_VERSION} Wrapper JAR."
