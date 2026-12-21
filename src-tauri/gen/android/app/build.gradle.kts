@@ -58,8 +58,17 @@ android {
             )
         }
     }
-    kotlinOptions { jvmTarget = "1.8" }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
     buildFeatures { buildConfig = true }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
+    }
 }
 
 rust { rootDirRel = "../../../" }
