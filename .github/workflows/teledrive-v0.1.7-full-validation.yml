@@ -1,0 +1,185 @@
+name: TeleDrive 0.1.7 Full Validation
+
+on:
+  push:
+    branches:
+      - test/teledrive-0.1.7-reupload-20261223
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: teledrive-0.1.7-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  materialize-source:
+    name: Materialize uploaded v0.1.7 source
+    runs-on: ubuntu-24.04
+    outputs:
+      source_sha: ${{ steps.materialize.outputs.source_sha }}
+    steps:
+      - name: Checkout testing branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Apply exact patch from the uploaded v0.1.7 Git bundle
+        id: materialize
+        shell: bash
+        run: |
+          set -euo pipefail
+          if compgen -G ".github/teledrive-patch/part-*.b64" > /dev/null; then
+            cat .github/teledrive-patch/part-*.b64 | base64 --decode | xz --decompress --stdout > "$RUNNER_TEMP/teledrive-0.1.7.patch"
+            git apply --check --unidiff-zero --binary "$RUNNER_TEMP/teledrive-0.1.7.patch"
+            git apply --unidiff-zero --binary "$RUNNER_TEMP/teledrive-0.1.7.patch"
+            rm -rf .github/teledrive-patch
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore(source): materialize exact uploaded v0.1.7 source"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: Frontend build and tests
+    needs: materialize-source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout materialized v0.1.7 source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.materialize-source.outputs.source_sha }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check version consistency
+        run: node scripts/version-check.cjs
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and frontend build
+        run: npm run build
+
+      - name: Run frontend tests
+        run: npm test
+
+  rust:
+    name: Rust backend check
+    needs: materialize-source
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout materialized v0.1.7 source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.materialize-source.outputs.source_sha }}
+
+      - name: Install Linux system dependencies
+        run: bash .github/scripts/install-linux-deps.sh
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Cargo check
+        run: cargo check --all-targets --manifest-path src-tauri/Cargo.toml
+
+  android:
+    name: Android debug APK build
+    needs: materialize-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      NDK_HOME: /usr/local/lib/android/sdk/ndk/27.1.12297006
+      GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
+      JAVA_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
+    steps:
+      - name: Checkout materialized v0.1.7 source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.materialize-source.outputs.source_sha }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android NDK
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          if [ -d "$NDK_HOME" ] && [ -f "$NDK_HOME/source.properties" ]; then
+            echo "Android NDK is already installed."
+          else
+            for attempt in 1 2 3; do
+              if "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006"; then
+                break
+              fi
+              rm -rf "$ANDROID_HOME/.temp" "$NDK_HOME" 2>/dev/null || true
+              sleep 10
+            done
+          fi
+          test -f "$NDK_HOME/source.properties"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Initialize Android project
+        run: npm run tauri android init -- --ci --skip-targets-install
+
+      - name: Verify Gradle wrapper
+        shell: bash
+        run: |
+          cd src-tauri/gen/android
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Build Android debug APK
+        run: npx tauri android build --apk --ci --debug
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: teledrive-v0.1.7-android-debug
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30
