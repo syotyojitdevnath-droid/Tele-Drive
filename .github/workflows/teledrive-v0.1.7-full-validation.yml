@@ -35,6 +35,10 @@ jobs:
             cat .github/teledrive-patch/part-*.b64 | base64 --decode | xz --decompress --stdout > "$RUNNER_TEMP/teledrive-0.1.7.patch"
             git apply --check --unidiff-zero --binary "$RUNNER_TEMP/teledrive-0.1.7.patch"
             git apply --unidiff-zero --binary "$RUNNER_TEMP/teledrive-0.1.7.patch"
+            mkdir -p "$RUNNER_TEMP/v017-workflow-files"
+            cp .github/workflows/build-android.yml "$RUNNER_TEMP/v017-workflow-files/build-android.yml"
+            cp .github/workflows/release.yml "$RUNNER_TEMP/v017-workflow-files/release.yml"
+            git checkout HEAD -- .github/workflows/build-android.yml .github/workflows/release.yml
             rm -rf .github/teledrive-patch
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
