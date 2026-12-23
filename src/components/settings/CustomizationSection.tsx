@@ -54,11 +54,26 @@ function SizePicker(props: { label: string; hint: string; field: "folderSize" | 
   const { t } = useTranslation("settings");
   const value = useBrandStore((s) => s[props.field]);
   const setField = useBrandStore((s) => s.setField);
+  const resetField = useBrandStore((s) => s.resetField);
+  const changed = value !== BRAND_DEFAULTS[props.field];
   return (
     <div className="space-y-2">
-      <div>
-        <div className="text-xs font-semibold">{props.label}</div>
-        <div className="text-[0.6875rem] opacity-60">{props.hint}</div>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-xs font-semibold">{props.label}</div>
+          <div className="text-[0.6875rem] opacity-60">{props.hint}</div>
+        </div>
+        {changed && (
+          <button
+            type="button"
+            onClick={() => resetField(props.field)}
+            title={t("customize.reset")}
+            aria-label={t("customize.reset")}
+            className="opacity-60 hover:opacity-100 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       <div className="inline-flex rounded-full border border-slate-200 dark:border-white/[0.1] p-0.5">
         {SIZE_IDS.map((id) => (
@@ -84,6 +99,7 @@ export default function CustomizationSection() {
   const { t } = useTranslation("settings");
   const textScale = useBrandStore((s) => s.textScale);
   const setField = useBrandStore((s) => s.setField);
+  const resetField = useBrandStore((s) => s.resetField);
   const resetAll = useBrandStore((s) => s.resetAll);
 
   return (
@@ -112,6 +128,17 @@ export default function CustomizationSection() {
             />
             <span className="text-xl opacity-60 leading-none">A</span>
             <span className="w-12 text-right text-xs font-mono">{textScale}%</span>
+            {textScale !== BRAND_DEFAULTS.textScale && (
+              <button
+                type="button"
+                onClick={() => resetField("textScale")}
+                title={t("customize.reset")}
+                aria-label={t("customize.reset")}
+                className="opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {[

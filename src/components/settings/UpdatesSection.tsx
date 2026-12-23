@@ -68,7 +68,7 @@ export default function UpdatesSection() {
           className="w-full rounded-lg border border-slate-300 dark:border-white/[0.1] bg-transparent px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#0B57D0]/40"
         />
         {draft && !isValidRepo(draft) && (
-          <p className="text-[11px] text-amber-600">{t("updates.sourceFormat")}</p>
+          <p className="text-[0.6875rem] text-amber-600">{t("updates.sourceFormat")}</p>
         )}
       </div>
 
@@ -109,7 +109,7 @@ export default function UpdatesSection() {
       </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
       {lastCheckedAt && (
-        <p className="text-[11px] text-slate-400">{t("updates.lastChecked", { time: new Date(lastCheckedAt).toLocaleString() })}</p>
+        <p className="text-[0.6875rem] text-slate-400">{t("updates.lastChecked", { time: new Date(lastCheckedAt).toLocaleString() })}</p>
       )}
       </div>
     </div>

@@ -2,14 +2,16 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-use tauri::async_runtime::JoinHandle;
-use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::Mutex as AsyncMutex;
+use tauri::{AppHandle, Manager};
 
 pub mod biometrics;
 use biometrics::{authenticate_device_owner, check_biometrics_available};
 mod desktop_settings;
+mod native_bridge;
 mod proxy;
+// Only Android hands out `content://` addresses. The tests run on every Unix computer.
+#[cfg(any(target_os = "android", all(test, unix)))]
+mod upload_source;
 
 #[tauri::command]
 async fn log_vault_state(app: tauri::AppHandle, state: String) {
@@ -533,142 +535,9 @@ fn get_session_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 // ============================================================================
-// Scheduled backup timer (Pro feature)
-//
-// The desktop owns the actual schedule timer — the backend stores the
-// user-configured cadence on the License, but the backend never has the
-// Telegram session so it can't run the snapshot. The Rust side is just a
-// reliable interval timer that emits a `teledrive://backup-tick` Tauri event
-// into the webview; the JS handler in App.tsx does the actual Telegram
-// send + audit POST.
-//
-// Only ONE timer can be active at a time. Calling start_backup_scheduler
-// while another timer is running first stops the existing one. This makes
-// changing the interval safe and idempotent.
-// ============================================================================
-
-#[cfg(desktop)]
-mod backup_watch;
-
-#[tauri::command]
-fn start_backup_watch(app: AppHandle, id: String, paths: Vec<String>) -> Result<Vec<String>, String> {
-    #[cfg(desktop)]
-    return backup_watch::start(app, id, paths);
-    #[cfg(not(desktop))]
-    {
-        let _ = (app, id, paths);
-        Err("Folder monitoring is only available on desktop".into())
-    }
-}
-
-#[cfg(desktop)]
-mod backup_cleanup;
-
-/// Deletes backed-up files from disk. Each file is re-validated in
-/// `backup_cleanup` (inside a backup folder, unchanged since the backup).
-#[tauri::command]
-async fn delete_backed_up_files(
-    roots: Vec<String>,
-    files: Vec<serde_json::Value>,
-) -> Result<serde_json::Value, String> {
-    #[cfg(desktop)]
-    {
-        let files: Vec<backup_cleanup::CleanupFile> = files
-            .into_iter()
-            .map(serde_json::from_value)
-            .collect::<Result<_, _>>()
-            .map_err(|e| format!("invalid file list: {e}"))?;
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            backup_cleanup::delete_files(roots, files)
-        })
-        .await
-        .map_err(|e| format!("cleanup join failed: {e}"))?;
-        serde_json::to_value(result).map_err(|e| e.to_string())
-    }
-    #[cfg(not(desktop))]
-    {
-        let _ = (roots, files);
-        Err("Deleting backed-up files is only available on desktop".into())
-    }
-}
-
-#[tauri::command]
-fn stop_backup_watch(id: String) {
-    #[cfg(desktop)]
-    backup_watch::stop(&id);
-    #[cfg(not(desktop))]
-    let _ = id;
-}
-
-static SCHEDULED_BACKUP_HANDLE: OnceLock<AsyncMutex<Option<JoinHandle<()>>>> = OnceLock::new();
-
-fn handle_slot() -> &'static AsyncMutex<Option<JoinHandle<()>>> {
-    SCHEDULED_BACKUP_HANDLE.get_or_init(|| AsyncMutex::new(None))
-}
-
-/// Start the scheduled backup timer. `interval_minutes` must be > 0.
-/// Replaces any existing timer. The first tick fires after `interval_minutes`
-/// (no immediate fire on start — that would surprise the user right after
-/// they click "Daily").
-#[tauri::command]
-async fn start_backup_scheduler(app: AppHandle, interval_minutes: u64) -> Result<(), String> {
-    if interval_minutes == 0 {
-        return Err("interval_minutes must be greater than 0".into());
-    }
-
-    // Stop any existing timer first so the interval change is honored.
-    stop_backup_scheduler_internal(&app).await;
-
-    let app_handle = app.clone();
-    let period = Duration::from_secs(interval_minutes * 60);
-    let handle = tauri::async_runtime::spawn(async move {
-        let mut ticker = tokio::time::interval(period);
-        // First tick fires immediately by default — skip it so we wait one
-        // full period before the first backup, matching user expectations.
-        ticker.tick().await;
-        loop {
-            ticker.tick().await;
-            if let Err(err) = app_handle.emit("teledrive://backup-tick", ()) {
-                eprintln!("[backup_scheduler] failed to emit tick: {err}");
-                // Don't break the loop on emit error — keep ticking. The JS
-                // side just won't hear this one. The next tick is N minutes
-                // away, so it's recoverable.
-            }
-        }
-    });
-
-    let mut guard = handle_slot().lock().await;
-    *guard = Some(handle);
-    log_vault_state(
-        app.clone(),
-        format!("BACKUP_SCHEDULER_START interval_minutes={interval_minutes}"),
-    )
-    .await;
-    Ok(())
-}
-
-/// Stop the scheduled backup timer. No-op if no timer is running.
-#[tauri::command]
-async fn stop_backup_scheduler(app: AppHandle) -> Result<(), String> {
-    stop_backup_scheduler_internal(&app).await;
-    log_vault_state(app, "BACKUP_SCHEDULER_STOP".to_string()).await;
-    Ok(())
-}
-
-async fn stop_backup_scheduler_internal(_app: &AppHandle) {
-    let mut guard = handle_slot().lock().await;
-    if let Some(handle) = guard.take() {
-        // tauri::async_runtime::JoinHandle has an inherent .abort() that
-        // delegates to the underlying Tokio handle. We always spawn on
-        // Tokio (via tauri::async_runtime::spawn), so this is safe.
-        handle.abort();
-    }
-}
-
-// ============================================================================
 // Device-backup filesystem walker (Pro feature)
 //
-// Used by the JS-side backup runner to enumerate a user-chosen source
+// Used by Folder Sync to enumerate a user-chosen source
 // folder. Tauri's plugin-fs `readDir` returns DirEntry records WITHOUT
 // size or mtime — that would force a separate `stat` IPC per file,
 // unacceptable for a 100k-file folder. This single Rust command does the
@@ -953,6 +822,67 @@ fn get_app_data_dir(app: tauri::AppHandle) -> Result<String, String> {
         .map_err(|e| format!("Failed to get app data dir: {e}"))
 }
 
+#[cfg(target_os = "android")]
+fn upload_sources() -> &'static upload_source::Sources {
+    static SOURCES: OnceLock<upload_source::Sources> = OnceLock::new();
+    SOURCES.get_or_init(upload_source::Sources::default)
+}
+
+#[cfg(target_os = "android")]
+fn upload_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_cache_dir()
+        .map(|dir| dir.join("upload_sources"))
+        .map_err(|e| format!("Failed to resolve the cache folder: {e}"))
+}
+
+/// Opens (or reuses) a file the user picked with an Android picker. Blocks, so call it off the main thread.
+#[cfg(target_os = "android")]
+fn open_upload_source(
+    app: &AppHandle,
+    uri: &str,
+) -> Result<std::sync::Arc<upload_source::Source>, String> {
+    upload_sources().get(uri, &upload_cache_dir(app)?, || {
+        let url = tauri::Url::parse(uri).map_err(|e| format!("Invalid file address: {e}"))?;
+        let mut read = tauri_plugin_fs::OpenOptions::new();
+        read.read(true);
+        open_content_uri_modes(app, &url, &[read])
+    })
+}
+
+/// Checks that an upload source can be read now and returns its size in bytes.
+/// For a picked Android file this also drops a handle from an earlier upload of the same file.
+#[tauri::command]
+async fn prepare_upload_source(
+    #[allow(unused)] app: AppHandle,
+    path: String,
+) -> Result<u64, String> {
+    if path.starts_with("content://") {
+        #[cfg(target_os = "android")]
+        return tauri::async_runtime::spawn_blocking(move || {
+            upload_sources().release(&path);
+            open_upload_source(&app, &path).map(|source| source.len())
+        })
+        .await
+        .map_err(|e| format!("prepare_upload_source join failed: {e}"))?;
+
+        #[cfg(not(target_os = "android"))]
+        return Err("content:// addresses are only supported on Android".to_string());
+    }
+    let meta = std::fs::metadata(&path).map_err(|e| format!("metadata({path}) failed: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{path} is not a file"));
+    }
+    Ok(meta.len())
+}
+
+/// Closes the handle of a picked Android file after its upload. Harmless for other paths.
+#[tauri::command]
+fn release_upload_source(#[allow(unused)] path: String) {
+    #[cfg(target_os = "android")]
+    upload_sources().release(&path);
+}
+
 /// Reads `length` bytes from `path` starting at `offset`. Returns the bytes
 /// as a Vec<u8>; the JS side wraps them in a Uint8Array for upload chunks.
 ///
@@ -965,11 +895,22 @@ fn get_app_data_dir(app: tauri::AppHandle) -> Result<String, String> {
 /// works for any path the OS can read.
 #[tauri::command]
 async fn read_file_chunk(
+    #[allow(unused)] app: AppHandle,
     path: String,
     offset: u64,
     length: u64,
 ) -> Result<tauri::ipc::Response, String> {
     use std::io::{Read, Seek, SeekFrom};
+    #[cfg(target_os = "android")]
+    if path.starts_with("content://") {
+        return tauri::async_runtime::spawn_blocking(move || {
+            open_upload_source(&app, &path)?
+                .read(offset, length)
+                .map(tauri::ipc::Response::new)
+        })
+        .await
+        .map_err(|e| format!("read_file_chunk join failed: {e}"))?;
+    }
     let path_owned = path.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Never trust the frontend for allocation size. Uploads use 512 KiB
@@ -1022,11 +963,60 @@ fn hash_file_sync(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+/// The same hash for a file the user picked with an Android picker.
+#[cfg(target_os = "android")]
+fn hash_upload_source(source: &upload_source::Source) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    const STEP: u64 = 512 * 1024;
+    let mut hasher = Sha256::new();
+    let mut offset = 0;
+    while offset < source.len() {
+        let bytes = source.read(offset, STEP.min(source.len() - offset))?;
+        offset += bytes.len() as u64;
+        hasher.update(&bytes);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 #[tauri::command]
-async fn hash_file(path: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || hash_file_sync(Path::new(&path)))
-        .await
-        .map_err(|e| format!("hash_file join failed: {e}"))?
+async fn hash_file(#[allow(unused)] app: AppHandle, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "android")]
+        if path.starts_with("content://") {
+            let source = open_upload_source(&app, &path)?;
+            return hash_upload_source(&source);
+        }
+        hash_file_sync(Path::new(&path))
+    })
+    .await
+    .map_err(|e| format!("hash_file join failed: {e}"))?
+}
+
+fn upload_queue_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("upload_queue.json"))
+        .map_err(|e| format!("Failed to get app data dir: {e}"))
+}
+
+/// Uploads that are not finished yet, as the page saved them. `None` when there are none.
+#[tauri::command]
+fn load_upload_queue(app: AppHandle) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(upload_queue_path(&app)?) {
+        Ok(json) => Ok(Some(json)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("Failed to read the upload queue: {e}")),
+    }
+}
+
+/// Saves the unfinished uploads in one step, so a crash leaves either the old list or the new one.
+#[tauri::command]
+fn save_upload_queue(app: AppHandle, json: String) -> Result<(), String> {
+    const MAX_BYTES: usize = 8 * 1024 * 1024;
+    if json.len() > MAX_BYTES {
+        return Err("The upload queue is too large to save".to_string());
+    }
+    atomic_write(&upload_queue_path(&app)?, json.as_bytes())
 }
 
 /// Native binary file writer that bypasses tauri-plugin-fs IPC quirks,
@@ -1582,7 +1572,8 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(native_bridge::init());
 
     // Desktop-only plugins: autostart, shell, and process are not available on Android/iOS
     #[cfg(not(mobile))]
@@ -1612,14 +1603,14 @@ pub fn run() {
             save_backup_manifest,
             append_backup_manifest_journal,
             quarantine_backup_manifest,
-            start_backup_watch,
-            stop_backup_watch,
-            delete_backed_up_files,
-            start_backup_scheduler,
-            stop_backup_scheduler,
             read_dir_recursive,
             cancel_backup_walk,
             get_app_data_dir,
+            native_bridge::native_bridge,
+            prepare_upload_source,
+            release_upload_source,
+            load_upload_queue,
+            save_upload_queue,
             read_file_chunk,
             hash_file,
             write_file_binary,
@@ -1647,6 +1638,11 @@ pub fn run() {
             let start_minimized = desktop_settings::load_sync(app.handle()).start_minimized_to_tray;
             #[cfg(mobile)]
             let start_minimized = false;
+
+            #[cfg(target_os = "android")]
+            if let Ok(cache) = upload_cache_dir(app.handle()) {
+                upload_source::clear_cache(&cache);
+            }
 
             if let Some(window_config) = app.config().app.windows.first().cloned() {
                 let mut window_builder =

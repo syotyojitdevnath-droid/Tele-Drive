@@ -14,7 +14,8 @@
     "trash": "ট্র্যাশ",
     "backups": "ব্যাকআপ",
     "settings": "সেটিংস",
-    "autoBackup": "অটো ব্যাকআপ"
+    "autoBackup": "অটো ব্যাকআপ",
+    "folderSync": "ফোল্ডার সিঙ্ক"
   },
   "header": {
     "searchPlaceholder": "ড্রাইভে খুঁজুন",
@@ -85,7 +86,13 @@
     "queued": "অপেক্ষমাণ",
     "uploading": "আপলোড হচ্ছে...",
     "retry": "আবার আপলোড করুন",
-    "remove": "সরিয়ে ফেলুন"
+    "remove": "সরিয়ে ফেলুন",
+    "waitingNetwork": "নেটওয়ার্কের অপেক্ষায়",
+    "waitingRetry": "একটু পরে আবার চেষ্টা",
+    "paused": "থামানো আছে",
+    "pauseAll": "আপলোড থামান",
+    "resumeAll": "আপলোড চালু করুন",
+    "cancel": "আপলোড বাতিল করুন"
   },
   "backup": {
     "scanning": "ফোল্ডার স্ক্যান হচ্ছে…",
@@ -151,7 +158,34 @@
     "done": "ডাউনলোড হয়েছে",
     "cancelled": "বাতিল হয়েছে",
     "failedStatus": "ব্যর্থ",
-    "retry": "আবার ডাউনলোড করুন"
+    "retry": "আবার ডাউনলোড করুন",
+    "native": {
+      "uploading_one": "{{count}}টি ফাইল আপলোড হচ্ছে",
+      "uploading_other": "{{count}}টি ফাইল আপলোড হচ্ছে",
+      "syncing_one": "ফোল্ডার সিঙ্ক: আর {{count}}টি ফাইল বাকি",
+      "syncing_other": "ফোল্ডার সিঙ্ক: আর {{count}}টি ফাইল বাকি",
+      "starting": "শুরু হচ্ছে…",
+      "progress": "{{percent}}%",
+      "progressSpeed": "{{percent}}% · {{speed}}/সে.",
+      "slowed": "{{percent}}% · Telegram একটু থামতে বলেছে",
+      "waitingNetwork": "নেটওয়ার্কের অপেক্ষায়। পেলে নিজে থেকেই চলবে।",
+      "waitingRetry": "একটু পরে আবার চেষ্টা হবে।",
+      "doneTitle_one": "{{count}}টি ফাইল আপলোড হয়েছে",
+      "doneTitle_other": "{{count}}টি ফাইল আপলোড হয়েছে",
+      "doneText": "সব ফাইল এখন আপনার TeleDrive-এ আছে।",
+      "failedTitle_one": "{{count}}টি আপলোড হয়নি",
+      "failedTitle_other": "{{count}}টি আপলোড হয়নি",
+      "failedText": "আবার চেষ্টা করতে TeleDrive খুলুন।",
+      "watchingTitle": "ফোল্ডার সিঙ্ক চালু আছে",
+      "watchingText": "নতুন ফাইল এলেই ধরা পড়বে।"
+    },
+    "permission": {
+      "title": "নোটিফিকেশনে আপলোডের অগ্রগতি দেখুন",
+      "body": "TeleDrive থেকে বের হলে বা ফোন লক করলেও আপলোড চলতে থাকে। কতদূর হলো, তা নোটিফিকেশনে দেখা যায়, চাইলে সেখান থেকেই থামানো যায়, আর শেষ হলে জানা যায়।",
+      "privacy": "নোটিফিকেশনে কোনো ফাইলের নাম দেখানো হয় না।",
+      "allow": "নোটিফিকেশন চালু করুন",
+      "later": "এখন না"
+    }
   },
   "autoBackup": {
     "subtitle": "ফোল্ডার বেছে নিন, সেগুলো নিজে থেকেই টেলিগ্রামে ব্যাকআপ হবে।",

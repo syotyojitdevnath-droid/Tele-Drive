@@ -48,6 +48,11 @@ export interface TeleFile {
   segments?: TeleFileSegment[];
   /** Client-side encryption metadata when stored in zero-knowledge E2EE mode. */
   enc?: TeleFileEncryption;
+  /**
+   * Telegram messages of earlier versions, newest first. Folder Sync keeps them when a phone file
+   * changes. They belong to this entry and are never listed as separate files.
+   */
+  replacedMessageIds?: number[];
   starred?: boolean;
   trashed?: boolean;
   archived?: boolean;
@@ -79,4 +84,14 @@ export interface UploadItem {
   eta?: number;
   /** Bytes uploaded so far — updated during upload */
   uploadedBytes?: number;
+  /** Why a pending upload is not running. Unset while it simply waits for its turn. */
+  waitReason?: 'network' | 'retry' | 'paused';
+  /** Earliest time (ms) a pending upload may start again after a failure. */
+  nextAttemptAt?: number;
+  /** Automatic retries used since the last progress. */
+  retries?: number;
+  /** When it was queued. Used after a restart to recognise an upload that had already finished. */
+  addedAt?: number;
+  /** Channel it was queued for. A saved upload is never sent to another account. */
+  channelId?: string;
 }

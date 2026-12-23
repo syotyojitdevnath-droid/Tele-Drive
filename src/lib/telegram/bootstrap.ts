@@ -24,6 +24,7 @@ import {
   isManifestCorrupt,
   manifestEntryToTeleFile,
 } from "../backup/manifest";
+import { getReplacedMessageIds } from "../files/segmentHelpers";
 import { normalizeFolderPath } from "../utils";
 import {
   readPendingMarker,
@@ -421,9 +422,12 @@ async function bootstrapTeleDriveInner(
       // it's still trying").
       const latestFiles = useFileStore.getState().files;
       const existingMsgIds = new Set(latestFiles.map((f) => Number(f.messageId)));
+      const replacedMsgIds = getReplacedMessageIds(latestFiles);
       const newOrphans = filterDeletedMessages(
         channelId,
-        orphans.filter((o) => !existingMsgIds.has(Number(o.messageId))),
+        orphans.filter(
+          (o) => !existingMsgIds.has(Number(o.messageId)) && !replacedMsgIds.has(Number(o.messageId)),
+        ),
       );
 
       if (newOrphans.length > 0) {

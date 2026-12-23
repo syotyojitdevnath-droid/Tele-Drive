@@ -21,8 +21,11 @@ android {
         applicationId = "com.teledrive.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        // These fallbacks only apply when tauri.properties is missing. Keep them equal to the release:
+        // versionCode = major * 1000000 + minor * 1000 + patch (0.1.7 -> 1007), and never lower it.
+        // scripts/version-check.cjs fails the build when they drift from package.json.
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1007").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.1.7")
     }
     buildTypes {
         getByName("debug") {

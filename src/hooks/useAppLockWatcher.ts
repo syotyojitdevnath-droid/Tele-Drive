@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { onAppVisibilityChange } from "@/lib/native/appVisibility";
 import { useAppLockStore } from "@/stores/appLockStore";
 
 /**
@@ -8,6 +9,8 @@ import { useAppLockStore } from "@/stores/appLockStore";
  * 1. User is idle for longer than `autoLockMinutes`
  * 2. Window is blurred or minimized (if `lockOnMinimize` is enabled)
  * 3. User presses Cmd+L (macOS) or Ctrl+L (Windows/Linux)
+ *
+ * The lock only covers the screen. Uploads and Folder Sync go on behind it.
  */
 export function useAppLockWatcher() {
   const enabled = useAppLockStore((s) => s.enabled);
@@ -74,7 +77,13 @@ export function useAppLockWatcher() {
     };
 
     window.addEventListener("blur", handleBlur);
-    return () => window.removeEventListener("blur", handleBlur);
+    const stopVisibility = onAppVisibilityChange((visible) => {
+      if (!visible) lockNow();
+    });
+    return () => {
+      window.removeEventListener("blur", handleBlur);
+      stopVisibility();
+    };
   }, [enabled, isLocked, lockOnMinimize, autoLockMinutes, lockNow]);
 
   // Window privacy shield (anti-task-switcher content scraping)

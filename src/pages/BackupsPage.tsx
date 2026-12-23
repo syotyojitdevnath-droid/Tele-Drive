@@ -13,7 +13,7 @@
  *     here from nested folders.
  *
  * FREE users see this view empty with the Pro-feature banner pattern
- * from BackupSection — the sidebar entry stays visible so they can
+ * from the old Auto Backup page — the sidebar entry stays visible so they can
  * discover the feature exists.
  */
 import { useEffect } from "react";

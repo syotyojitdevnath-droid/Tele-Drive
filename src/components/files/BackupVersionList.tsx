@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Download, History } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { findBackupVersions, type ManifestVersion } from "@/lib/backup/manifest";
+import { findSyncedVersions } from "@/lib/folderSync/versions";
 import { isWebRuntime } from "@/lib/runtime/bridge";
 import type { TeleFile } from "@/lib/types";
 
@@ -26,13 +27,14 @@ export function versionFileName(name: string, uploadedAt: string): string {
 }
 
 /**
- * Earlier versions the device backup kept for this file. Each one downloads
+ * Earlier versions the device backup or Folder Sync kept for this file. Each one downloads
  * through the normal download flow under a dated name, so restoring never
  * overwrites the current copy.
  */
 export function BackupVersionList({ file, formatBytes, formatDateTime }: BackupVersionListProps) {
   const { t } = useTranslation("files");
   const [versions, setVersions] = useState<ManifestVersion[] | null>(null);
+  const isSynced = Boolean(file.replacedMessageIds?.length);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,16 +43,18 @@ export function BackupVersionList({ file, formatBytes, formatDateTime }: BackupV
       setVersions([]);
       return;
     }
-    findBackupVersions(file.channelId, Number(file.messageId))
+    const find = isSynced ? findSyncedVersions : findBackupVersions;
+    find(file.channelId, Number(file.messageId))
       .then((found) => { if (!cancelled) setVersions(found); })
       .catch((err) => {
         logger.warn("[BackupVersionList] could not load versions:", err);
         if (!cancelled) setVersions([]);
       });
     return () => { cancelled = true; };
-  }, [file.channelId, file.messageId]);
+  }, [file.channelId, file.messageId, isSynced]);
 
-  if (!versions) return null;
+  // Only the phone that syncs a file knows the details of its earlier versions.
+  if (!versions || (isSynced && versions.length === 0)) return null;
 
   function download(version: ManifestVersion) {
     // Built field by field: segments/encryption of the current copy do not

@@ -17,7 +17,7 @@ import TrashPage from "./pages/TrashPage";
 import ArchivedPage from "./pages/ArchivedPage";
 import SearchPage from "./pages/SearchPage";
 import BackupsPage from "./pages/BackupsPage";
-import AutoBackupPage from "./pages/AutoBackupPage";
+import FolderSyncPage from "./pages/FolderSyncPage";
 import BackupsFolderPage from "./pages/BackupsFolderPage";
 
 // Lazy pages
@@ -26,6 +26,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const RemoteSyncOrchestrator = lazy(() => import("./components/RemoteSyncOrchestrator"));
+const BackgroundServices = lazy(() => import("./components/BackgroundServices"));
 import { useEncryptionStore } from "./lib/secure/e2ee";
 import { UnlockEncryptionDialog } from "./components/files/UnlockEncryptionDialog";
 import { LockScreen } from "./components/auth/LockScreen";
@@ -245,8 +246,9 @@ function App() {
             <Route path="archived" element={<ArchivedPage />} />
             <Route path="search" element={<SearchPage />} />
             <Route path="folder/*" element={<DriveBrowserPage />} />
-            {/* Device-backup entry points — available to all users. */}
-            <Route path="auto-backup" element={<AutoBackupPage />} />
+            {/* Folder Sync replaces Auto Backup; the old address redirects to it. */}
+            <Route path="folder-sync" element={<FolderSyncPage />} />
+            <Route path="auto-backup" element={<Navigate to="/drive/folder-sync" replace />} />
             <Route path="backups" element={<BackupsPage />} />
             <Route path="backups/folder/*" element={<BackupsFolderPage />} />
           </Route>
@@ -269,6 +271,7 @@ function App() {
           that runs only while authenticated + bootstrapped. */}
       <Suspense fallback={null}>
         <RemoteSyncOrchestrator />
+        <BackgroundServices />
       </Suspense>
       <UnlockEncryptionDialog />
       <LockScreen />

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { logger } from "@/lib/logger";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ChevronRight, Smartphone, Eye, HardDrive, Info, Shield, Languages, Lock, SlidersHorizontal, Palette, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronRight, Smartphone, Eye, HardDrive, Info, Languages, Lock, SlidersHorizontal, Palette, RefreshCw } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isDesktopStartupSupported } from "@/lib/runtime/desktopStartup";
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,12 @@ import CustomizationSection from "@/components/settings/CustomizationSection";
 import UpdatesSection from "@/components/settings/UpdatesSection";
 import LanguageSection from "@/components/settings/LanguageSection";
 import StorageSection from "@/components/settings/StorageSection";
-import BackupSection from "@/components/settings/BackupSection";
+import FolderSyncPanel from "@/components/folderSync/FolderSyncPanel";
 import SecuritySection from "@/components/settings/SecuritySection";
 import AboutSection from "@/components/settings/AboutSection";
 import RecoveryDialog from "@/components/settings/RecoveryDialog";
 
-type SectionType = "account" | "backup" | "security" | "general" | "appearance" | "customize" | "language" | "storage" | "updates" | "about";
+type SectionType = "account" | "folderSync" | "security" | "general" | "appearance" | "customize" | "language" | "storage" | "updates" | "about";
 
 export default function SettingsPage() {
   const { t } = useTranslation("settings");
@@ -39,10 +39,10 @@ export default function SettingsPage() {
       component: TelegramAccountSection,
     },
     {
-      id: "backup" as const,
-      label: t("nav.backup"),
-      icon: Shield,
-      component: BackupSection,
+      id: "folderSync" as const,
+      label: t("folderSync:title", "Folder Sync"),
+      icon: RefreshCw,
+      component: FolderSyncPanel,
     },
     {
       id: "security" as const,

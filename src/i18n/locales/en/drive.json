@@ -14,7 +14,8 @@
     "trash": "Trash",
     "backups": "Backups",
     "settings": "Settings",
-    "autoBackup": "Auto backup"
+    "autoBackup": "Auto backup",
+    "folderSync": "Folder Sync"
   },
   "header": {
     "searchPlaceholder": "Search in Drive",
@@ -85,7 +86,13 @@
     "queued": "Queued",
     "uploading": "Uploading...",
     "retry": "Retry upload",
-    "remove": "Remove"
+    "remove": "Remove",
+    "waitingNetwork": "Waiting for network",
+    "waitingRetry": "Trying again soon",
+    "paused": "Paused",
+    "pauseAll": "Pause uploads",
+    "resumeAll": "Resume uploads",
+    "cancel": "Cancel upload"
   },
   "backup": {
     "scanning": "Scanning folders…",
@@ -151,7 +158,34 @@
     "done": "Downloaded",
     "cancelled": "Cancelled",
     "failedStatus": "Failed",
-    "retry": "Retry download"
+    "retry": "Retry download",
+    "native": {
+      "uploading_one": "Uploading {{count}} file",
+      "uploading_other": "Uploading {{count}} files",
+      "syncing_one": "Folder Sync: {{count}} file left",
+      "syncing_other": "Folder Sync: {{count}} files left",
+      "starting": "Starting…",
+      "progress": "{{percent}}%",
+      "progressSpeed": "{{percent}}% · {{speed}}/s",
+      "slowed": "{{percent}}% · Telegram asked for a short break",
+      "waitingNetwork": "Waiting for a network. Continues by itself.",
+      "waitingRetry": "Trying again soon.",
+      "doneTitle_one": "{{count}} file uploaded",
+      "doneTitle_other": "{{count}} files uploaded",
+      "doneText": "Everything is in your TeleDrive.",
+      "failedTitle_one": "{{count}} upload failed",
+      "failedTitle_other": "{{count}} uploads failed",
+      "failedText": "Open TeleDrive to try again.",
+      "watchingTitle": "Folder Sync is on",
+      "watchingText": "Watching your folders for new files."
+    },
+    "permission": {
+      "title": "See upload progress in your notifications",
+      "body": "Uploads continue when you leave TeleDrive or lock the phone. Notifications show how far they are, let you pause them and tell you when they are done.",
+      "privacy": "They never show file names.",
+      "allow": "Allow notifications",
+      "later": "Not now"
+    }
   },
   "autoBackup": {
     "subtitle": "Choose folders and keep them backed up to Telegram automatically.",

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTeleFile } from "../backup/__tests__/helpers";
 import { useFileStore } from "../../stores/fileStore";
-import { useBackupProgressStore } from "../../stores/backupProgressStore";
+import { setFolderSyncPassActive } from "../folderSync/activity";
 
 const h = vi.hoisted(() => ({
   revision: false,
@@ -52,7 +52,7 @@ beforeEach(() => {
   h.revisionCalls = 0;
   h.incrementalCalls = 0;
   h.outcomeOptions = [];
-  useBackupProgressStore.setState({ active: false, status: "idle" });
+  setFolderSyncPassActive(false);
   useFileStore.setState({
     files: [],
     indexLoadState: "ready",
@@ -125,8 +125,8 @@ describe("remote sync tick", () => {
     expect(useFileStore.getState().lastIndexMsgId).toBe(70);
   });
 
-  it("never overwrites local state while a backup run is active", async () => {
-    useBackupProgressStore.setState({ active: true, status: "uploading" });
+  it("never overwrites local state while a Folder Sync pass is active", async () => {
+    setFolderSyncPassActive(true);
     h.revision = true;
     h.outcome = {
       status: "ready",

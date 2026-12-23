@@ -296,7 +296,7 @@ img, svg {
    ========================================================================== */
 .teledrive-markdown-body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.72;
   word-break: break-word;
 }

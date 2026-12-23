@@ -1,0 +1,63 @@
+{
+  "title": "Ordner-Sync",
+  "subtitle": "Kopiert einen Telefonordner einseitig nach TeleDrive.",
+  "viewBackups": "Gesicherte Dateien",
+  "intro": "Dateien im Telefonordner werden nach TeleDrive kopiert. Wenn Sie eine Datei auf dem Telefon löschen, wird sie nie in TeleDrive oder Telegram gelöscht, und TeleDrive ändert Ihre Telefondateien nie.",
+  "pairsTitle": "Ordner",
+  "addFolder": "Ordner hinzufügen",
+  "emptyTitle": "Noch keine Ordner",
+  "emptyBody": "Fügen Sie einen Telefonordner hinzu, zum Beispiel Ihren Kamera-Ordner, und wählen Sie, wohin er in TeleDrive kommt.",
+  "form": {
+    "title": "Ordner hinzufügen",
+    "browse": "Ordner wählen",
+    "pickerUnavailable": "Die Ordnerauswahl ist hier nicht verfügbar. Geben Sie stattdessen den Pfad ein.",
+    "destination": "TeleDrive-Ordner",
+    "create": "Hinzufügen und synchronisieren",
+    "cancel": "Abbrechen",
+    "reason": {
+      "duplicate-source": "Dieser Telefonordner ist bereits hinzugefügt.",
+      "invalid-target": "Wählen Sie einen TeleDrive-Ordner.",
+      "duplicate-target": "Ein anderer Ordner synchronisiert bereits in diesen TeleDrive-Ordner."
+    }
+  },
+  "status": {
+    "idle": "Wartet auf die nächste Prüfung",
+    "scanning": "Ordner wird geprüft",
+    "uploading": "Wird hochgeladen",
+    "upToDate": "Aktuell",
+    "paused": "Pausiert",
+    "waitingNetwork": "Wartet auf Netzwerk",
+    "catalogLoading": "Wartet, bis TeleDrive geladen ist",
+    "rateLimited": "Telegram-Limit, wartet",
+    "error": "Braucht Aufmerksamkeit"
+  },
+  "hint": {
+    "destinationUnavailable": "Dieser Ordner gehört zu einem anderen TeleDrive-Konto oder -Kanal. Entfernen Sie ihn und fügen Sie den Ordner erneut hinzu.",
+    "rateLimited": "Telegram hat TeleDrive gebeten, langsamer zu werden. Der Ordner-Sync setzt sich nach der Wartezeit selbstständig fort.",
+    "error": "Einige Dateien sind fehlgeschlagen. „Fehlgeschlagene erneut versuchen“ startet sofort einen neuen Versuch; außerdem wird automatisch mit jeweils längerer Wartezeit erneut versucht."
+  },
+  "counts": {
+    "queued": "In Warteschlange",
+    "uploaded": "Hochgeladen",
+    "unchanged": "Unverändert",
+    "skipped": "Übersprungen",
+    "failed": "Fehlgeschlagen"
+  },
+  "card": {
+    "from": "Telefonordner",
+    "to": "TeleDrive-Ordner",
+    "current": "Wird hochgeladen: {{name}}",
+    "lastSuccess": "Letzte erfolgreiche Synchronisierung",
+    "lastScan": "Letzte Prüfung",
+    "never": "Nie",
+    "lastError": "Letzter Fehler",
+    "syncNow": "Jetzt synchronisieren",
+    "pause": "Pausieren",
+    "resume": "Fortsetzen",
+    "retry": "Fehlgeschlagene erneut versuchen",
+    "remove": "Entfernen",
+    "removeBody": "Dabei wird nur die Ordnerverknüpfung entfernt. Dateien, die bereits in TeleDrive sind, und Ihr Telefonordner werden nicht gelöscht.",
+    "removeConfirm": "Verknüpfung entfernen",
+    "cancel": "Abbrechen"
+  }
+}

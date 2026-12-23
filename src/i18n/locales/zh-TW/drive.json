@@ -7,6 +7,7 @@
     "connecting": "正在連線到 Telegram..."
   },
   "nav": {
+    "folderSync": "資料夾同步",
     "myDrive": "我的雲端硬碟",
     "recent": "最近項目",
     "starred": "已加上星號",

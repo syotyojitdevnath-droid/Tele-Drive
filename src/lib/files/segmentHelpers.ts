@@ -23,6 +23,11 @@ export function getFileMessageIds(
   return Array.from(ids);
 }
 
+/** Messages that hold earlier versions of files in the drive. They are not lost uploads. */
+export function getReplacedMessageIds(files: Pick<TeleFile, "replacedMessageIds">[]): Set<number> {
+  return new Set(files.flatMap((file) => file.replacedMessageIds ?? []));
+}
+
 /**
  * Resolves the ordered list of Telegram message segments for streaming/download.
  * Single-message files synthesize a single-element list cleanly.

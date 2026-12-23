@@ -1,11 +1,13 @@
 import { logger } from "@/lib/logger";
+import { hasAndroidBridge } from "@/lib/native/androidBridge";
 
 let wakeLockSentinel: any = null;
 let activeLocksCount = 0;
 let listenerAttached = false;
 
 async function requestLock(): Promise<void> {
-  if (typeof navigator === "undefined" || !("wakeLock" in navigator)) {
+  // On Android a service keeps uploads running with the screen off (see TransferForegroundService.kt).
+  if (typeof navigator === "undefined" || !("wakeLock" in navigator) || hasAndroidBridge()) {
     return;
   }
   try {

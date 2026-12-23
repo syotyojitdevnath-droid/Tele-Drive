@@ -445,7 +445,7 @@ export default function ImageViewer({ file, onClose, onFileUpdate }: Props) {
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{file.name}</div>
           {count > 1 && index >= 0 && (
-            <div className="text-[11px] text-white/60 font-mono">
+            <div className="text-[0.6875rem] text-white/60 font-mono">
               {index + 1} / {count}
             </div>
           )}

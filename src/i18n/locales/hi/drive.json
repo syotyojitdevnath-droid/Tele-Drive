@@ -7,6 +7,7 @@
     "connecting": "Telegram से कनेक्ट हो रहा है..."
   },
   "nav": {
+    "folderSync": "फ़ोल्डर सिंक",
     "myDrive": "मेरा ड्राइव",
     "recent": "हाल की फ़ाइलें",
     "starred": "तारांकित",
