@@ -271,6 +271,13 @@
       "cancel": "Annuler",
       "scanningHint": "Recherche de fichiers non indexés et d'anciens instantanés du catalogue dans votre canal de stockage…",
       "rateLimited": "Limite Telegram atteinte — nouvelle tentative dans {{seconds}}s…"
+    },
+    "cache": {
+      "title": "Cache sur cet appareil",
+      "description": "Aperçus et vidéos ouverts. Ils sont téléchargés à nouveau si nécessaire. Vos fichiers dans Telegram et les fichiers disponibles hors ligne sont conservés.",
+      "clear": "Vider le cache",
+      "cleared": "{{size}} libérés",
+      "failed": "Impossible de vider le cache."
     }
   },
   "about": {

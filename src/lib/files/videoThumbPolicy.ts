@@ -25,6 +25,17 @@ export function videoSeekCandidates(duration: number): number[] {
   return unique;
 }
 
+/**
+ * Candidate seek times for a video that has to be downloaded for its preview. Many videos hold a full
+ * picture only every 5 to 10 seconds, and everything since the last one is needed to show a frame.
+ * Early moments are therefore cheaper. The second one helps when the first is still black.
+ */
+export function streamSeekCandidates(duration: number): number[] {
+  if (!Number.isFinite(duration) || duration <= 0.5) return [0];
+  const times = [Math.min(2, duration * 0.3), Math.min(6, duration * 0.6)];
+  return times.map((t) => Math.round(t * 10) / 10);
+}
+
 /** Mean luminance (Rec. 601 weights) of RGBA pixel data, sampling every `stride` pixels. */
 export function meanLuminance(rgba: Uint8ClampedArray | Uint8Array, stride = 4): number {
   let sum = 0;

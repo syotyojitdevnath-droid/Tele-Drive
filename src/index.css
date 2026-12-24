@@ -54,14 +54,14 @@ html.teledrive-privacy-shield #root {
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  --color-brand-50: #e8f0fe;
+  --color-brand-50: var(--c-E8F0FE);
   --color-brand-100: #d2e3fc;
-  --color-brand-200: #a8c7fa;
+  --color-brand-200: var(--c-A8C7FA);
   --color-brand-300: #7cacf8;
   --color-brand-400: #4c8df6;
-  --color-brand-500: #0b57d0; /* Google Drive blue (#0B57D0 / #1A73E8) */
-  --color-brand-600: #0842a0;
-  --color-brand-700: #063177;
+  --color-brand-500: var(--c-0B57D0); /* Follows the primary color of Customize */
+  --color-brand-600: var(--c-0842A0);
+  --color-brand-700: var(--c-063177);
   --color-brand-800: #042150;
   --color-brand-900: #031535;
   --color-brand-950: #010a1b;

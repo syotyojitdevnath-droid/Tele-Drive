@@ -72,7 +72,11 @@
     "skipForward": "快進 10 秒",
     "audioTrack": "音軌",
     "decodeErrorDescription": "內建播放器無法播放此媒體格式或編碼。您可以直接在系統媒體播放器（如 VLC）中開啟或下載該檔案。",
-    "openInSystemPlayer": "在系統播放器中開啟"
+    "openInSystemPlayer": "在系統播放器中開啟",
+    "buffering": "正在緩衝…",
+    "waitingForNetwork": "正在等待網路…",
+    "networkErrorDescription": "與 Telegram 的連線已中斷。請檢查網路後重試，將從同一位置繼續播放。",
+    "tryAgain": "重試"
   },
   "archive": {
     "badge": "{{ext}} 存檔",

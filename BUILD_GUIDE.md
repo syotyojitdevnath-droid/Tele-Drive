@@ -63,7 +63,7 @@ Both workflows run `node scripts/version-check.cjs` first, and for a tag they ch
 Manual Android build:
 
 1. In the repository, open **Actions**, choose **Build Android APK**, then **Run workflow**.
-2. Choose `debug` or `release`.
+2. Keep `release`. A `debug` build is several times larger and only for development.
 3. Download `teledrive-android-apk` from the run's artifacts.
 
 A manual run does not publish a release. Only a tag run does.
@@ -138,7 +138,7 @@ What the tag push does:
 - `release.yml` checks the tag and builds the desktop, Android and iOS packages as Actions artifacts. It does not create a GitHub Release.
 - `build-android.yml` checks the tag, builds the APK, verifies `release-dist/apk/teledrive.apk` and publishes a GitHub Release with that single file attached.
 
-**Note:** on tag pushes `build-android.yml` builds the **debug** APK, because `BUILD_TYPE` defaults to `debug` there. This is unchanged from 0.1.6 and awaits a decision.
+**Note:** since 24 December 2026 a tag builds the **release** APK for ARM phones (`aarch64`, `armv7`). Intel emulators need a build with `--target x86_64`. The step *Report the APK size* shows what the APK consists of, also in the run summary.
 
 Check the release page after the run. It must contain exactly one `.apk`, because the update checker uses the first `.apk` asset it finds.
 

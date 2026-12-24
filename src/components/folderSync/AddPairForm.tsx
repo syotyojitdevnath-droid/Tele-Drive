@@ -9,7 +9,7 @@ import { logger } from "@/lib/logger";
 import { hasAndroidBridge } from "@/lib/native/androidBridge";
 
 const BOX =
-  "flex min-w-0 items-center gap-2.5 rounded-lg border border-slate-300 dark:border-white/[0.12] bg-white dark:bg-white/[0.04] px-3 py-2 text-sm";
+  "flex min-w-0 items-center gap-2.5 rounded-lg border border-slate-300 dark:border-white/[0.12] bg-[color:var(--c-surface)] dark:bg-white/[0.04] px-3 py-2 text-sm";
 const SIDE_BUTTON =
   "shrink-0 rounded-lg border border-slate-300 dark:border-white/[0.12] px-3 py-2 text-xs font-medium disabled:opacity-40";
 

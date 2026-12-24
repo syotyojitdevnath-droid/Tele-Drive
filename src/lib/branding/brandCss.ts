@@ -103,11 +103,57 @@ const PRIMARY_STEPS: Array<[string, string]> = [
   ["950", "color-mix(in srgb, var(--td-primary) 34%, black)"],
 ];
 
+/** The color of the named theme token when the user changes this role. See :root and .dark in index.css. */
+const lighter = (name: string, percent: number) => `color-mix(in srgb, var(--td-${name}) ${percent}%, white)`;
+const darker = (name: string, percent: number) => `color-mix(in srgb, var(--td-${name}) ${percent}%, black)`;
+
+/** Cards, menus and the main content area. They are separate tokens from the `--c-*` shades above. */
+const THEME_TOKENS: Record<Role, Record<string, string>> = {
+  bgLight: {
+    background: "var(--td-bg-light)",
+    sidebar: "var(--td-bg-light)",
+    surface: lighter("bg-light", 35),
+    card: lighter("bg-light", 35),
+    popover: lighter("bg-light", 35),
+    muted: darker("bg-light", 95),
+    secondary: darker("bg-light", 95),
+    input: darker("bg-light", 95),
+  },
+  bgDark: {
+    background: "var(--td-bg-dark)",
+    sidebar: "var(--td-bg-dark)",
+    surface: lighter("bg-dark", 96),
+    card: lighter("bg-dark", 93),
+    popover: lighter("bg-dark", 92),
+    muted: lighter("bg-dark", 92),
+    secondary: lighter("bg-dark", 92),
+    input: lighter("bg-dark", 91),
+  },
+  textLight: {
+    foreground: "var(--td-text-light)",
+    "card-foreground": "var(--td-text-light)",
+    "popover-foreground": "var(--td-text-light)",
+    "sidebar-foreground": "var(--td-text-light)",
+    "muted-foreground": lighter("text-light", 80),
+  },
+  textDark: {
+    foreground: "var(--td-text-dark)",
+    "card-foreground": "var(--td-text-dark)",
+    "popover-foreground": "var(--td-text-dark)",
+    "sidebar-foreground": "var(--td-text-dark)",
+    "secondary-foreground": darker("text-dark", 85),
+    "muted-foreground": darker("text-dark", 65),
+  },
+  // Handled in buildBrandingCss, because its text color depends on the brightness of the choice.
+  primary: {},
+};
+
 export function buildBrandingCss(input: BrandFields): string {
   // Every value is validated here as well, so raw persisted data never reaches the stylesheet.
   const s = sanitizeBrandFields(input);
   const changed = (Object.keys(ROLE_FIELD) as RoleKey[]).filter((r) => isChanged(r, s));
   const root: string[] = [];
+  const light: string[] = [];
   const dark: string[] = [];
   const extra: string[] = [];
 
@@ -123,11 +169,13 @@ export function buildBrandingCss(input: BrandFields): string {
       if (changed.includes(role)) root.push(`--c-${hex.toUpperCase()}:${css}`);
     }
     if (changed.includes("bgLight")) {
-      root.push("--c-surface:color-mix(in srgb, var(--td-bg-light) 35%, white)", `--background:${s.bgLight}`);
+      root.push(`--c-surface:${lighter("bg-light", 35)}`);
     }
-    if (changed.includes("bgDark")) dark.push(`--background:${s.bgDark}`);
-    if (changed.includes("textLight")) root.push(`--foreground:${s.textLight}`);
-    if (changed.includes("textDark")) dark.push(`--foreground:${s.textDark}`);
+    // Each theme gets its own block. Light colors on :root would also replace those of dark mode.
+    for (const role of changed) {
+      const block = role === "bgDark" || role === "textDark" ? dark : light;
+      for (const [token, css] of Object.entries(THEME_TOKENS[role])) block.push(`--${token}:${css}`);
+    }
     if (changed.includes("primary")) {
       const fg = readableOn(s.primaryColor);
       const v =
@@ -152,12 +200,16 @@ export function buildBrandingCss(input: BrandFields): string {
     );
   }
 
+  // index.html sets a fixed page color, so that the start is not white. It must follow as well.
+  if (changed.includes("bgLight")) extra.push(`html:not(.dark){background:${s.bgLight}}`);
+  if (changed.includes("bgDark")) extra.push(`html.dark{background:${s.bgDark}}`);
   if (s.textScale !== BRAND_DEFAULTS.textScale) {
     extra.push(`html{font-size:${s.textScale}%}`);
   }
 
   const out: string[] = [];
   if (root.length) out.push(`:root{${root.join(";")}}`);
+  if (light.length) out.push(`html:not(.dark){${light.join(";")}}`);
   if (dark.length) out.push(`html.dark{${dark.join(";")}}`);
   return [...out, ...extra].join("\n");
 }

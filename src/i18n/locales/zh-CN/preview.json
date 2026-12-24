@@ -72,7 +72,11 @@
     "skipForward": "快进 10 秒",
     "audioTrack": "音轨",
     "decodeErrorDescription": "内置播放器无法播放此媒体格式或编码。您可以直接在系统媒体播放器（如 VLC）中打开或下载该文件。",
-    "openInSystemPlayer": "在系统播放器中打开"
+    "openInSystemPlayer": "在系统播放器中打开",
+    "buffering": "正在缓冲…",
+    "waitingForNetwork": "正在等待网络…",
+    "networkErrorDescription": "与 Telegram 的连接已断开。请检查网络后重试，将从同一位置继续播放。",
+    "tryAgain": "重试"
   },
   "archive": {
     "badge": "{{ext}} 存档",

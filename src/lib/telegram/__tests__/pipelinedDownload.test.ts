@@ -180,4 +180,35 @@ describe("iteratePipelinedDownloadParts", () => {
     expect(calls).toBeLessThan(8);
     expect(maxInFlightAfterFlood).toBe(1);
   });
+
+  it("renews an expired file reference once and reports the new media", async () => {
+    const payload = new Uint8Array(1000).fill(7);
+    const fresh = makeFakeDocMedia(1000);
+    let calls = 0;
+    const client = {
+      getSender: vi.fn(async () => ({})),
+      getMessages: vi.fn(async () => [{ id: 9, media: fresh }]),
+      invokeWithSender: vi.fn(async () => {
+        if (calls++ === 0) {
+          throw Object.assign(new Error("400: FILE_REFERENCE_EXPIRED"), { errorMessage: "FILE_REFERENCE_EXPIRED" });
+        }
+        return { bytes: Buffer.from(payload) };
+      }),
+    };
+    const onMediaRefreshed = vi.fn();
+    const got: Uint8Array[] = [];
+    for await (const part of iteratePipelinedDownloadParts({
+      client,
+      media: makeFakeDocMedia(1000),
+      peer: {},
+      messageId: 9,
+      fileSize: 1000,
+      onMediaRefreshed,
+    })) {
+      got.push(part);
+    }
+    expect(got.map((p) => p.length)).toEqual([1000]);
+    expect(client.getMessages).toHaveBeenCalledTimes(1);
+    expect(onMediaRefreshed).toHaveBeenCalledWith(fresh);
+  });
 });

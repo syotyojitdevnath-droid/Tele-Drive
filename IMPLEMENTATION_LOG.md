@@ -120,3 +120,14 @@ Chronological notes: changes, decisions, tests, failures and commits. Newest ent
 - Next commit: page side of R2 and R6. See `CHANGELOG.md` for what changes for the user.
 - Found and corrected: Folder Sync could not read any real phone folder before, although the documents said so.
 - The user ended the round early and asked to skip the remaining tests. R4B was left out on purpose: an untested change there could break the playback that works now.
+
+## Round 3 (2026-12-24): video, thumbnails, Customize, size
+
+- **Streaming.** `media_stream.rs` answers the byte ranges of the player from a part store on disk and tells the page which parts are missing. `src/lib/media/chunkFeeder.ts` decides what to load next, `mediaStream.ts` loads it from Telegram. Disk use per video is limited. A video that fits is kept and becomes a normal cached file.
+- **Unanswered requests.** On Android a request that cannot be answered within 8 seconds is dropped, not answered with an error. Chromium repeats a dropped request and ends playback on an error status.
+- **WebView range bug.** Android WebView applied `Range` twice to answers of custom protocols. wry 0.57.1, which is locked in both 0.1.6 and 0.1.7, already contains the fix (tauri-apps/wry#1865). Do not lock an older version.
+- **Autoplay.** `autoPlay` waits until the browser expects to reach the end without a pause: 24 s at 4 Mbps in the test. The player now starts at `canplay`, which took 3 s.
+- **Thumbnails.** Cancelling used to run into the branch that stores "no thumbnail". Requests now have a list of waiting cards per file, and only a real answer is remembered.
+- **Customize.** See the comment in `src/lib/runtime/dynamicStyles.ts`. The policy itself was not loosened.
+- **Size.** LTO saves only 0.7 MB of 16.6 MB, so the Cargo profile was left alone. R8 stays off, because it cannot be tested without a device. CodeMirror, Highlight.js and heic2any together are about 3 MB before compression and stay.
+- **versionCode** stays 1007. Android accepts an update with an equal versionCode; only a lower one is refused.

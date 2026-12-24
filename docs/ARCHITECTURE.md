@@ -134,8 +134,9 @@ sequenceDiagram
   Dec-->>Disk: Batch flush (2 MiB Desktop / 512 KiB Android)
 ```
 
-- [`iteratePipelinedDownloadParts`](../src/lib/telegram/pipelinedDownload.ts#L86-L310) keeps up to `3` `upload.GetFile` calls in flight (`DEFAULT_DOWNLOAD_CONCURRENCY = 3`), automatically stepping down concurrency on `FloodWaitError`, re-routing on `FileMigrateError`, refreshing expired file references (`FILEREF_UPGRADE_NEEDED`), and emitting bytes strictly in ascending offset order.
-- [`downloader.ts`](../src/lib/telegram/downloader.ts#L40-L43) batches Rust disk writes (`2 MiB` desktop / `512 KiB` Android to minimize JNI base64 overhead), supports `downloadFilePrefixToBuffer` (used for 64 KiB header sniffing and 3 MiB text prefixes), and streams videos/audio/large PDFs to `$APPLOCALDATA/preview_cache` served via Tauri `asset://` HTTP 206 byte ranges.
+- [`iteratePipelinedDownloadParts`](../src/lib/telegram/pipelinedDownload.ts#L86-L310) keeps up to `3` `upload.GetFile` calls in flight (`DEFAULT_DOWNLOAD_CONCURRENCY = 3`), automatically stepping down concurrency on `FloodWaitError`, re-routing on `FileMigrateError`, refreshing expired file references (`FILE_REFERENCE_*`), and emitting bytes strictly in ascending offset order.
+- [`downloader.ts`](../src/lib/telegram/downloader.ts#L40-L43) batches Rust disk writes (`2 MiB` desktop / `512 KiB` Android to minimize JNI base64 overhead), supports `downloadFilePrefixToBuffer` (used for 64 KiB header sniffing and 3 MiB text prefixes), and streams audio and large PDFs to `$APPLOCALDATA/preview_cache` served via Tauri `asset://` HTTP 206 byte ranges.
+- **Videos play while they download** on Android and Windows. `<video>` reads from the `tdstream` protocol ([`media_stream.rs`](../src-tauri/src/media_stream.rs)). It answers from a part store on disk and reports missing 256 KiB parts to the page, where [`chunkFeeder.ts`](../src/lib/media/chunkFeeder.ts) orders them and [`mediaStream.ts`](../src/lib/media/mediaStream.ts) fetches them from Telegram. Other platforms, encrypted files and unreachable streams use the full download.
 
 ### 4.5 Security & `TDE1` Client-Side Encryption
 
@@ -163,7 +164,7 @@ sequenceDiagram
 
 - **Thumbnail Pipeline ([src/lib/files/thumbnails.ts](../src/lib/files/thumbnails.ts)):**
   - Generates `<= 320px` JPEG thumbnails on upload (`<= 40 MiB` images & browser-playable videos).
-  - Resolves Grid thumbnails by batching `getMessages` (`<= 20` IDs/RPC), supporting `PhotoSizeProgressive` via `.type` matching alongside `PhotoSize`, validating raster magic bytes (`isValidRasterImageBytes`) before caching, and running a 2-worker legacy fallback queue for un-thumbnailed images (`<= 5 MiB`), videos (`<= 12 MiB`), and page-1 PDF renders (`<= 8 MiB` via `pdfjsLib`).
+  - Resolves Grid thumbnails by batching `getMessages` (`<= 20` IDs/RPC), supporting `PhotoSizeProgressive` via `.type` matching alongside `PhotoSize`, validating raster magic bytes (`isValidRasterImageBytes`) before caching, and running a 2-worker fallback queue for files without a Telegram preview: images (`<= 5 MiB`), page-1 PDF renders (`<= 8 MiB` via `pdfjsLib`) and one frame of a video, read through `tdstream` (at most 6 MiB, any video size) or from the whole file (`<= 12 MiB`).
 - **Universal In-App Previewer ([src/components/preview/FilePreviewModal.tsx](../src/components/preview/FilePreviewModal.tsx)):**
   - **Rich Docs:** `.docx`, `.odt`, `.rtf`, `.epub` (`<= 50 MiB`) via [`RichDocumentSheet.tsx`](../src/components/preview/RichDocumentSheet.tsx).
   - **Spreadsheets:** Multi-sheet `.xlsx` & `.ods` (`<= 40 MiB`) with sheet switcher + [`CsvTableViewer.tsx`](../src/components/preview/CsvTableViewer.tsx).
@@ -182,7 +183,8 @@ Defined in [src-tauri/src/lib.rs](../src-tauri/src/lib.rs) (desktop builds add `
 | **Session & Vault** | `save_session`, `load_session`, `clear_session`, `clear_session_only`, `save_vault_value`, `load_vault_value`, `delete_vault_value`, `quarantine_vault_value`, `log_vault_state`, `get_vault_state` | Mutex-guarded atomic JSON credential/session storage and masked diagnostic logging |
 | **Backup & Manifests** | `load_backup_manifest`, `save_backup_manifest`, `append_backup_manifest_journal`, `quarantine_backup_manifest`, `read_dir_recursive`, `cancel_backup_walk` | Journaled manifest state for Folder Sync, cancellable directory walking |
 | **Chunked File I/O** | `get_app_data_dir`, `read_file_chunk`, `hash_file`, `write_file_binary`, `write_file_chunk` | Unscoped chunked read/write & streaming SHA-256 hashing on blocking worker pool |
-| **Preview Cache** | `get_preview_cache_path`, `check_preview_cache`, `cleanup_preview_cache` | Extension-preserving sanitized cache paths and bounded LRU cache cleanup |
+| **Preview Cache** | `get_preview_cache_path`, `check_preview_cache`, `cleanup_preview_cache`, `preview_cache_usage`, `clear_preview_cache` | Extension-preserving sanitized cache paths, LRU cleanup (256 MB on phones, 1.5 GB on computers, 48 MB for thumbnails), size and "Clear cache" |
+| **Video Streaming** | `media_stream_open`, `media_stream_put`, `media_stream_served`, `media_stream_close` | Part store and byte ranges for the `tdstream` protocol |
 | **Android & Uploads** | `native_bridge`, `prepare_upload_source`, `release_upload_source`, `load_upload_queue`, `save_upload_queue` | Allow-listed calls to the Kotlin plugin, reading picked files, saved upload queue |
 | **OS Integration** | `open_file_in_system_viewer`, `open_telegram_app` | Launches OS default viewers and deep-links to native Telegram clients |
 

@@ -4,7 +4,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./i18n";
 import App from "./App";
+// The toast library adds these styles itself, but the security policy blocks that in the packaged app.
+import "sonner/dist/styles.css";
 import "./index.css";
+import { shareStyleNonce } from "./lib/runtime/dynamicStyles";
 import { initVault } from "./lib/secure/vault";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
@@ -12,6 +15,7 @@ import { initPlatform } from "./lib/platform";
 
 logger.log("main.tsx: Loaded entrypoint script");
 initPlatform();
+shareStyleNonce();
 
 // Mount React immediately to prevent blank white screens
 const rootElement = document.getElementById("root");

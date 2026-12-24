@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager};
 pub mod biometrics;
 use biometrics::{authenticate_device_owner, check_biometrics_available};
 mod desktop_settings;
+mod media_stream;
 mod native_bridge;
 mod proxy;
 // Only Android hands out `content://` addresses. The tests run on every Unix computer.
@@ -1357,8 +1358,34 @@ fn sanitize_preview_cache_filename(raw: &str) -> String {
     if trimmed.is_empty() {
         "preview.bin".to_string()
     } else {
-        trimmed.to_string()
+        shorten_file_name(trimmed)
     }
+}
+
+/// Android and Linux allow 255 bytes per file name, and one Bengali letter takes three. Longer names
+/// could not be created, so the file never opened. The rest is room for `.part` and `stream_`.
+const MAX_CACHE_NAME_BYTES: usize = 200;
+
+/// Shortens a name in the middle: the start (with the file id) and the extension stay. A checksum of
+/// the full name keeps two long names apart.
+fn shorten_file_name(name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    if name.len() <= MAX_CACHE_NAME_BYTES {
+        return name.to_string();
+    }
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext)
+        .filter(|ext| !ext.is_empty() && ext.len() <= 12)
+        .map(|ext| format!(".{ext}"))
+        .unwrap_or_default();
+    let digest = Sha256::digest(name.as_bytes());
+    let tail = format!("~{:02x}{:02x}{:02x}{:02x}{ext}", digest[0], digest[1], digest[2], digest[3]);
+    let mut cut = MAX_CACHE_NAME_BYTES - tail.len();
+    while !name.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{}{tail}", &name[..cut])
 }
 
 #[tauri::command]
@@ -1391,66 +1418,171 @@ fn check_preview_cache(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+/// Space for downloaded previews and videos. A phone gets much less than a computer.
+pub(crate) const PREVIEW_CACHE_LIMIT: u64 = if cfg!(any(target_os = "android", target_os = "ios")) {
+    256 * 1024 * 1024
+} else {
+    1_536 * 1024 * 1024
+};
+/// Space for the small pictures in the file list. They have their own limit, so that one long video
+/// does not push out the pictures of every folder.
+const THUMBNAIL_CACHE_LIMIT: u64 = 48 * 1024 * 1024;
+/// A file opened in another app may still be in use there for this long.
+const KEEP_NEWEST: Duration = Duration::from_secs(2 * 3600);
+
+struct CachedFile {
+    path: PathBuf,
+    bytes: u64,
+    modified: SystemTime,
+}
+
+/// Space a file really takes. A partly downloaded video has gaps that take none.
+fn bytes_on_disk(meta: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.blocks() * 512
+    }
+    #[cfg(not(unix))]
+    meta.len()
+}
+
+fn file_name_of(path: &Path) -> &str {
+    path.file_name().and_then(|n| n.to_str()).unwrap_or("")
+}
+
+fn list_cached_files(dir: &Path, wanted: impl Fn(&str) -> bool) -> Vec<CachedFile> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok().filter(|m| m.is_file())?;
+            let path = entry.path();
+            wanted(file_name_of(&path)).then(|| CachedFile {
+                bytes: bytes_on_disk(&meta),
+                modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
+                path,
+            })
+        })
+        .collect()
+}
+
+/// Copies that older versions made for "Open in system app" and never removed. They are next to
+/// `preview_cache`, together with app data, so only this exact name pattern is touched.
+fn is_leftover_copy(name: &str) -> bool {
+    name.starts_with("temp_")
+}
+
+/// Removes the oldest files until the rest fits. The newest one stays while it may be in use.
+fn trim_to_limit(mut files: Vec<CachedFile>, limit: u64, now: SystemTime) {
+    let mut total: u64 = files.iter().map(|f| f.bytes).sum();
+    files.sort_by_key(|f| f.modified);
+    if files
+        .last()
+        .is_some_and(|f| now.duration_since(f.modified).is_ok_and(|age| age < KEEP_NEWEST))
+    {
+        files.pop();
+    }
+    for file in files {
+        if total <= limit {
+            break;
+        }
+        if std::fs::remove_file(&file.path).is_ok() {
+            total = total.saturating_sub(file.bytes);
+        }
+    }
+}
+
+fn clean_preview_cache(root: &Path, in_use: &[PathBuf], limit: u64, max_part_age: Duration) {
+    let now = SystemTime::now();
+    let old = |f: &CachedFile, age: Duration| now.duration_since(f.modified).is_ok_and(|a| a > age);
+
+    for file in list_cached_files(root, |name| name.contains(".part")) {
+        if old(&file, max_part_age) {
+            let _ = std::fs::remove_file(&file.path);
+        }
+    }
+    if let Some(base) = root.parent() {
+        for file in list_cached_files(base, is_leftover_copy) {
+            if old(&file, KEEP_NEWEST) {
+                let _ = std::fs::remove_file(&file.path);
+            }
+        }
+    }
+
+    let is_list = |name: &str| name.starts_with("stream_") && name.ends_with(".map");
+    let (pictures, mut previews): (Vec<_>, Vec<_>) =
+        list_cached_files(root, |name| !name.contains(".part") && !is_list(name))
+            .into_iter()
+            .partition(|f| file_name_of(&f.path).starts_with("thumb_"));
+    previews.retain(|f| !in_use.contains(&f.path));
+    trim_to_limit(pictures, THUMBNAIL_CACHE_LIMIT, now);
+    trim_to_limit(previews, limit, now);
+
+    // The part list of a video is useless without its data file.
+    for file in list_cached_files(root, is_list) {
+        if !file.path.with_extension("").exists() && !in_use.contains(&file.path) {
+            let _ = std::fs::remove_file(&file.path);
+        }
+    }
+}
+
 #[tauri::command]
 async fn cleanup_preview_cache(
     app: AppHandle,
+    streams: tauri::State<'_, media_stream::MediaStreams>,
     max_bytes: Option<u64>,
     max_part_age_secs: Option<u64>,
 ) -> Result<(), String> {
     let root = preview_cache_root(&app)?;
-    let max_bytes = max_bytes.unwrap_or(1_536 * 1024 * 1024);
+    let in_use = streams.files_in_use();
+    let limit = max_bytes.unwrap_or(PREVIEW_CACHE_LIMIT);
     let max_part_age = Duration::from_secs(max_part_age_secs.unwrap_or(3600));
+    tauri::async_runtime::spawn_blocking(move || clean_preview_cache(&root, &in_use, limit, max_part_age))
+        .await
+        .map_err(|e| format!("cleanup_preview_cache join error: {e}"))
+}
 
+/// Everything "Clear cache" may delete: previews, pictures, partial downloads and leftover copies.
+/// Files marked "Available offline", settings and the login are stored elsewhere.
+fn clearable_files(root: &Path, in_use: &[PathBuf]) -> Vec<CachedFile> {
+    let mut files = list_cached_files(root, |_| true);
+    if let Some(base) = root.parent() {
+        files.extend(list_cached_files(base, is_leftover_copy));
+    }
+    files.retain(|f| !in_use.contains(&f.path));
+    files
+}
+
+/// Size of the clearable cache in bytes.
+#[tauri::command]
+fn preview_cache_usage(
+    app: AppHandle,
+    streams: tauri::State<'_, media_stream::MediaStreams>,
+) -> Result<u64, String> {
+    let root = preview_cache_root(&app)?;
+    Ok(clearable_files(&root, &streams.files_in_use()).iter().map(|f| f.bytes).sum())
+}
+
+/// Clears the cache and returns the number of bytes that were freed.
+#[tauri::command]
+async fn clear_preview_cache(
+    app: AppHandle,
+    streams: tauri::State<'_, media_stream::MediaStreams>,
+) -> Result<u64, String> {
+    let root = preview_cache_root(&app)?;
+    let in_use = streams.files_in_use();
     tauri::async_runtime::spawn_blocking(move || {
-        let Ok(entries) = std::fs::read_dir(&root) else {
-            return Ok(());
-        };
-        let now = std::time::SystemTime::now();
-        let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
-        let mut total_bytes: u64 = 0;
-
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
-            let is_part = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(|n| n.contains(".part"))
-                .unwrap_or(false);
-            if is_part {
-                if let Ok(age) = now.duration_since(modified) {
-                    if age > max_part_age {
-                        let _ = std::fs::remove_file(&path);
-                    }
-                }
-                continue;
-            }
-            let len = meta.len();
-            total_bytes = total_bytes.saturating_add(len);
-            files.push((path, len, modified));
-        }
-
-        if total_bytes > max_bytes {
-            files.sort_by_key(|(_, _, modified)| *modified);
-            for (path, len, _) in files {
-                if total_bytes <= max_bytes {
-                    break;
-                }
-                if std::fs::remove_file(&path).is_ok() {
-                    total_bytes = total_bytes.saturating_sub(len);
-                }
-            }
-        }
-        Ok(())
+        clearable_files(&root, &in_use)
+            .iter()
+            .filter(|f| std::fs::remove_file(&f.path).is_ok())
+            .map(|f| f.bytes)
+            .sum()
     })
     .await
-    .map_err(|e| format!("cleanup_preview_cache join error: {e}"))?
+    .map_err(|e| format!("clear_preview_cache join error: {e}"))
 }
 
 /// Opens any file with the host system's default viewer application.
@@ -1588,6 +1720,8 @@ pub fn run() {
 
     builder
         .manage(proxy::ProxySocketState::default())
+        .manage(media_stream::MediaStreams::default())
+        .register_asynchronous_uri_scheme_protocol(media_stream::SCHEME, media_stream::handle)
         .invoke_handler(tauri::generate_handler![
             log_vault_state,
             get_vault_state,
@@ -1618,6 +1752,12 @@ pub fn run() {
             get_preview_cache_path,
             check_preview_cache,
             cleanup_preview_cache,
+            preview_cache_usage,
+            clear_preview_cache,
+            media_stream::media_stream_open,
+            media_stream::media_stream_put,
+            media_stream::media_stream_served,
+            media_stream::media_stream_close,
             open_file_in_system_viewer,
             open_telegram_app,
             check_biometrics_available,
@@ -1642,6 +1782,13 @@ pub fn run() {
             #[cfg(target_os = "android")]
             if let Ok(cache) = upload_cache_dir(app.handle()) {
                 upload_source::clear_cache(&cache);
+            }
+
+            // Brings a cache that grew under an older version back under the limit.
+            if let Ok(root) = preview_cache_root(app.handle()) {
+                std::thread::spawn(move || {
+                    clean_preview_cache(&root, &[], PREVIEW_CACHE_LIMIT, Duration::from_secs(3600));
+                });
             }
 
             if let Some(window_config) = app.config().app.windows.first().cloned() {
@@ -1802,5 +1949,91 @@ mod tests {
             "123_clip_2026_final_.mkv"
         );
         assert_eq!(sanitize_preview_cache_filename("..."), "preview.bin");
+    }
+
+    #[test]
+    fn long_names_fit_the_file_system_and_stay_apart() {
+        let bangla = "আমাদের পারিবারিক অনুষ্ঠানের ভিডিও ".repeat(6);
+        let first = sanitize_preview_cache_filename(&format!("77_{bangla}১.mp4"));
+        let second = sanitize_preview_cache_filename(&format!("77_{bangla}২.mp4"));
+        assert!(first.len() <= MAX_CACHE_NAME_BYTES, "{}", first.len());
+        assert!(first.starts_with("77_আমাদের") && first.ends_with(".mp4"));
+        assert_ne!(first, second);
+        assert_eq!(first, sanitize_preview_cache_filename(&first), "a shortened name is stable");
+        let dir = temp_path("long-name");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(&first);
+        write_file_chunk_sync(file.to_str().unwrap(), b"ok", false, true, false, true).unwrap();
+        assert!(file.exists());
+        assert!(std::fs::write(dir.join(format!("77_{bangla}.mp4")), b"x").is_err(), "the full name is too long");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Creates a file that was last changed `age_hours` ago.
+    fn aged_file(path: &Path, bytes: usize, age_hours: u64) {
+        std::fs::write(path, vec![1u8; bytes]).unwrap();
+        let time = SystemTime::now() - Duration::from_secs(age_hours * 3600);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(time).unwrap();
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut all: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn the_cache_stays_under_its_limit_without_touching_other_data() {
+        const KB: usize = 1024;
+        let base = temp_path("cache-limit");
+        let root = base.join("preview_cache");
+        let offline = base.join("offline_files");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&offline).unwrap();
+        aged_file(&root.join("1_old.mp4"), 400 * KB, 90);
+        aged_file(&root.join("stream_2_playing.mp4"), 400 * KB, 80);
+        aged_file(&root.join("stream_2_playing.mp4.map"), KB, 80);
+        aged_file(&root.join("3_middle.mp4"), 400 * KB, 70);
+        aged_file(&root.join("4_new.mp4"), 400 * KB, 60);
+        aged_file(&root.join("thumb_1_9.jpg"), 8 * KB, 500);
+        aged_file(&root.join("stream_gone.mp4.map"), KB, 5);
+        aged_file(&root.join("5_x.mp4.part"), KB, 5);
+        aged_file(&base.join("temp_7_report.pdf"), KB, 100);
+        aged_file(&base.join("temp_8_just_opened.pdf"), KB, 0);
+        aged_file(&base.join("stronghold.bin"), KB, 900);
+        aged_file(&offline.join("offline_7"), 400 * KB, 900);
+
+        let in_use = [root.join("stream_2_playing.mp4"), root.join("stream_2_playing.mp4.map")];
+        clean_preview_cache(&root, &in_use, 500 * KB as u64, Duration::from_secs(3600));
+
+        assert_eq!(names(&root), ["4_new.mp4", "stream_2_playing.mp4", "stream_2_playing.mp4.map", "thumb_1_9.jpg"]);
+        assert_eq!(names(&base), ["stronghold.bin", "temp_8_just_opened.pdf"]);
+        assert_eq!(names(&offline), ["offline_7"]);
+
+        // "Clear cache" also takes the pictures, but still no other data.
+        for file in clearable_files(&root, &in_use) {
+            std::fs::remove_file(file.path).unwrap();
+        }
+        assert_eq!(names(&root), ["stream_2_playing.mp4", "stream_2_playing.mp4.map"]);
+        assert_eq!(names(&base), ["stronghold.bin"]);
+        assert_eq!(names(&offline), ["offline_7"]);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_was_just_opened_survives_even_above_the_limit() {
+        let base = temp_path("cache-newest");
+        let root = base.join("preview_cache");
+        std::fs::create_dir_all(&root).unwrap();
+        aged_file(&root.join("1_old.mp4"), 4096, 50);
+        aged_file(&root.join("2_opened_now.mp4"), 400 * 1024, 0);
+        clean_preview_cache(&root, &[], 1024, Duration::from_secs(3600));
+        assert_eq!(names(&root), ["2_opened_now.mp4"]);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

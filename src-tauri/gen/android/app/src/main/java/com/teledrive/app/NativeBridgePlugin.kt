@@ -2,6 +2,7 @@ package com.teledrive.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -22,6 +24,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.File
 import java.util.concurrent.Executors
 
 @InvokeArg
@@ -62,6 +65,12 @@ class WatchingArgs {
 @InvokeArg
 class UriArgs {
   var uri = ""
+}
+
+@InvokeArg
+class OpenFileArgs {
+  var path = ""
+  var mime = ""
 }
 
 @InvokeArg
@@ -200,6 +209,28 @@ class NativeBridgePlugin(private val activity: Activity) : Plugin(activity) {
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     )
     invoke.resolve()
+  }
+
+  /**
+   * Shows a downloaded file in another app, for example a video player. Other apps cannot read
+   * TeleDrive's folders, so they get temporary read access to this one file. Only the folders in
+   * `file_paths.xml` can be shared.
+   */
+  @Command
+  fun openFile(invoke: Invoke) {
+    val args = invoke.parseArgs(OpenFileArgs::class.java)
+    try {
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(args.path))
+      val view = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, args.mime.ifEmpty { "*/*" })
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      activity.startActivity(view)
+      invoke.resolve()
+    } catch (_: ActivityNotFoundException) {
+      invoke.reject("no-app")
+    } catch (_: IllegalArgumentException) {
+      invoke.reject("not-shared")
+    }
   }
 
   // Choosing files and folders. Only read access is kept, so TeleDrive cannot change them.

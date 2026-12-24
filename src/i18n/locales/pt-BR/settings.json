@@ -240,6 +240,13 @@
       "cancel": "Cancelar",
       "scanningHint": "Procurando arquivos não indexados e snapshots antigos do catálogo no seu canal de armazenamento…",
       "rateLimited": "Limite do Telegram atingido — tentando novamente em {{seconds}}s…"
+    },
+    "cache": {
+      "title": "Cache neste dispositivo",
+      "description": "Prévias e vídeos que você abriu. Eles são baixados de novo quando necessário. Seus arquivos no Telegram e os disponíveis offline são mantidos.",
+      "clear": "Limpar cache",
+      "cleared": "{{size}} liberados",
+      "failed": "Não foi possível limpar o cache."
     }
   },
   "about": {

@@ -1,6 +1,8 @@
 # TeleDrive — Project Status
 
-Updated: 2026-12-23. `git log -1` shows the latest checkpoint. The user asked to skip the remaining tests in this round, so read *Verification* before relying on R2 or on Folder Sync for Android.
+Updated: 2026-12-24. Read *Verification* before relying on R2 or on Folder Sync for Android.
+
+**Round 3 (2026-12-24):** video streaming, thumbnails, Customize in the packaged app, and APK size. Results are under *Round 3 results* below. Sections about earlier rounds are unchanged unless they were wrong.
 
 ## Baseline and target
 
@@ -49,9 +51,9 @@ Verification levels are reported separately: automated tests and static checks, 
 | --- | --- | --- | --- | --- |
 | R1 | Lock-screen credit "Developed by Ovi Nath" | IMPLEMENTED | source-contract test (`LockScreenCredit.test.ts`) | NOT VERIFIED |
 | R2 | Reliable Android background uploads | IMPLEMENTED, not tested | Kotlin and Rust type checks only; the new page code has no unit tests | NOT VERIFIED |
-| R3 | Video thumbnails in folders | IMPLEMENTED | `thumbnails.test.ts`, `thumbnailCache.test.ts`, `videoThumbPolicy.test.ts` | NOT VERIFIED |
-| R4 | Single-tap video open; faster playback start | 4A IMPLEMENTED; 4B NOT IMPLEMENTED | `tapActions.test.ts` | NOT VERIFIED |
-| R5 | Customize section repair | IMPLEMENTED | `brandCss.test.ts`, `brandStore.test.ts` | NOT VERIFIED |
+| R3 | Video thumbnails in folders | IMPLEMENTED | `thumbnails.test.ts`, `thumbnailCache.test.ts`, `thumbnailRequests.test.ts`, `videoThumbPolicy.test.ts` | NOT VERIFIED |
+| R4 | Single-tap video open; faster playback start | IMPLEMENTED | `tapActions.test.ts`, `chunkFeeder.test.ts`, `mediaStream.test.ts`, Rust `media_stream` | NOT VERIFIED |
+| R5 | Customize section repair | IMPLEMENTED | `brandCss.test.ts`, `brandStore.test.ts`, `dynamicStyles.test.ts` | NOT VERIFIED |
 | R6 | One-way Folder Sync replacing Auto Backup | IMPLEMENTED; Android part not tested on a phone | `src/lib/folderSync/__tests__/` covers the core, not the newest rules | NOT VERIFIED |
 | R7 | Version 0.1.7, release workflow, docs | IMPLEMENTED; GitHub Actions NOT RUN | `versionConsistency.test.ts`, `scripts/version-check.cjs`, actionlint | not applicable |
 
@@ -72,6 +74,30 @@ Item-level detail is in `TASK_CHECKLIST.md`. Decisions and history are in `IMPLE
 | Physical device checks | NOT VERIFIED ON DEVICE |
 
 No automated test covers these new parts: saved upload queue (`durableQueue.ts`), retry rules (`uploadPolicy.ts`), pause, cancel and shared upload slots (`uploadManager.ts`), the Android session (`src/lib/transfers/`), the newest Folder Sync rules (touched files, copies inside Telegram, earlier versions, following renames, reconnecting a folder, interrupting a pass), `triggers.ts`, `pairActions.ts`, and the new screens.
+
+## Round 3 results
+
+No APK was built and nothing was tried on a phone: the build environment cannot reach the Android SDK, Gradle or Maven servers. The page and the Rust streaming code were tested together in Chromium 146, the engine of Android WebView, with a simulated Telegram connection.
+
+| Issue | Cause | Result | Checked how |
+| --- | --- | --- | --- |
+| Video playback | The complete file was downloaded before playing (R4B was never built) | Fixed in code | 209 MB video at 10 Mbps: 167.7 s before, 1.4 s after. Also lost and frozen connections, expired links, seeking, reopening, 1.2 GB file |
+| Thumbnails | Scrolling during loading stored "no thumbnail" until restart | Fixed in code | 36 videos in two folders, fast scrolling: 0 of 18 shown before, 18 of 18 after, each with its own picture |
+| Customize | Tauri adds a nonce to `style-src`, so browsers ignore `'unsafe-inline'` and drop the `<style>` element | Fixed | Every option alone, with the policy of the packaged app; also in the packaged Linux app, old and new |
+| App size | Debug build for four processor types; 1.5 GB cache limit; copies that were never deleted | Configuration changed; APK size not measured | Linux build of the same code: 328 MB debug, 16.6 MB release |
+
+`scripts/apk-size.cjs` prints the real size of every APK that CI builds, split into its parts.
+
+| Check | Result |
+| --- | --- |
+| `npm run build` (includes `tsc`) | exit 0 |
+| `npm test` | 552 passed |
+| `cargo test --lib` | 46 passed |
+| Kotlin `openFile` command | type-checked against stubs |
+| `actionlint` 1.7.12 on both workflows | clean |
+| Gradle, APK, installation, Telegram login, device | NOT RUN |
+
+Device checks that remain: install over the old version, start a large video on mobile data, seek, open a folder with many videos and scroll fast, change every Customize option and restart, open an AVI file in another player, read the app size in Android's settings.
 
 ## Checkpoint commits on `feature/teledrive-0.1.7`
 
@@ -99,7 +125,7 @@ No automated test covers these new parts: saved upload queue (`durableQueue.ts`)
 ## Known gaps and risks
 
 1. **Nothing in R2 or R6 has run on a phone.** Try both with a test folder first.
-2. **Faster video start (R4B) is not implemented.** A video still downloads completely before it plays.
+2. **Video streaming (R4B) is not verified on a phone.** If the player cannot reach the stream, the app falls back to the full download by itself.
 3. **Correction.** Earlier documents said Folder Sync worked on Android with typed paths such as `/storage/emulated/0/DCIM/Camera`. It did not: the native folder reader refuses those paths on a phone. Folders are now chosen with Android's folder picker.
 4. **Closing the app stops uploads.** The Telegram connection ends with the page. After the app is removed from the recent apps list, uploads continue when it is opened again.
 5. **Android 15 and later** allow a data transfer service for about 6 hours a day in the background.
@@ -107,7 +133,7 @@ No automated test covers these new parts: saved upload queue (`durableQueue.ts`)
 7. **Move detection** needs an unchanged size and modified time. Otherwise the file is uploaded again.
 8. **Permanent deletion** of a synced file in TeleDrive also deletes its earlier versions from Telegram. Sync itself never deletes anything.
 9. **Behaviour change.** The old "delete from phone after backup" option is removed.
-10. **Tag builds publish the debug APK** (`build-android.yml` default).
+10. **Tag builds now publish the release APK.** It is signed with the same key as before, so it can replace an installed version.
 11. **Signing.** Updates install only if `ANDROID_DEBUG_KEYSTORE_BASE64` holds the key that signed the installed 0.1.6 APK. This was not checked.
 12. **Dependencies.** `npm audit` reports 11 findings in existing packages.
 

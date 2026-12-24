@@ -11,6 +11,7 @@ import { saveFutureAuthToken } from "./futureAuth";
 import { clearPendingLogin } from "./loginStorage";
 import { resetCachedPremiumStatus } from "./uploader";
 import { clearThumbnailMemoryCache } from "../files/thumbnails";
+import { forgetResolvedMedia } from "../media/mediaStream";
 import { clearImageCache } from "../preview/imageCache";
 import { useEncryptionStore } from "../secure/e2ee";
 
@@ -55,6 +56,7 @@ export async function logoutTelegram(): Promise<void> {
   } finally {
     resetCachedPremiumStatus();
     clearThumbnailMemoryCache();
+    forgetResolvedMedia();
     clearImageCache();
     useEncryptionStore.getState().resetSessionOnLogout();
     await clearPendingLogin();

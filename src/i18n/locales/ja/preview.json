@@ -72,7 +72,11 @@
     "skipForward": "10 秒スキップ",
     "audioTrack": "オーディオトラック",
     "decodeErrorDescription": "このメディア形式またはコーデックは内蔵プレーヤーで再生できません。システムのメディアプレーヤー（VLC など）で直接開くか、ダウンロードできます。",
-    "openInSystemPlayer": "システムプレーヤーで開く"
+    "openInSystemPlayer": "システムプレーヤーで開く",
+    "buffering": "読み込み中…",
+    "waitingForNetwork": "ネットワークを待っています…",
+    "networkErrorDescription": "Telegramとの接続が切れました。インターネット接続を確認して、もう一度お試しください。同じ位置から再生します。",
+    "tryAgain": "再試行"
   },
   "archive": {
     "badge": "{{ext}} アーカイブ",

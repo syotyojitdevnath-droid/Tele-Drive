@@ -13,6 +13,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/utils";
 import { toast } from "sonner";
+import { CacheCard } from "./CacheCard";
 
 function formatBytes(bytes: number): string {
   if (!bytes || !isFinite(bytes) || bytes <= 0) return "0 Bytes";
@@ -349,6 +350,8 @@ export default function StorageSection() {
           })}
         </div>
       </div>
+
+      <CacheCard />
 
       {/* Storage Guidelines Info Box */}
       <div className="p-4 rounded-2xl border border-slate-200/60 dark:border-white/[0.06] bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-060709)] text-xs text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] leading-relaxed flex items-start gap-3">

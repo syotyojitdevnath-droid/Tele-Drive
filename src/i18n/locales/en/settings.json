@@ -256,6 +256,13 @@
       "cancel": "Cancel",
       "scanningHint": "Looking for unindexed files and older catalog snapshots in your storage channel…",
       "rateLimited": "Telegram rate limit reached — retrying in {{seconds}}s…"
+    },
+    "cache": {
+      "title": "Cache on this device",
+      "description": "Previews and videos you opened. They download again when needed. Your files in Telegram and files marked \"Available offline\" stay.",
+      "clear": "Clear cache",
+      "cleared": "{{size}} freed",
+      "failed": "The cache could not be cleared."
     }
   },
   "about": {

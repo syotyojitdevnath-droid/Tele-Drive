@@ -72,7 +72,11 @@
     "skipForward": "Avancer de 10s",
     "audioTrack": "Piste audio",
     "decodeErrorDescription": "Ce format ou codec multimédia ne peut pas être lu par le lecteur intégré. Vous pouvez l’ouvrir directement dans le lecteur système (p. ex. VLC) ou le télécharger.",
-    "openInSystemPlayer": "Ouvrir dans le lecteur système"
+    "openInSystemPlayer": "Ouvrir dans le lecteur système",
+    "buffering": "Mise en mémoire tampon…",
+    "waitingForNetwork": "En attente du réseau…",
+    "networkErrorDescription": "La connexion à Telegram a été perdue. Vérifiez votre connexion internet et réessayez. La lecture reprend au même endroit.",
+    "tryAgain": "Réessayer"
   },
   "archive": {
     "badge": "ARCHIVE {{ext}}",

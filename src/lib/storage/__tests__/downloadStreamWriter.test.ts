@@ -32,7 +32,7 @@ describe("writeDownloadChunk", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("write_file_chunk", {
       path: "/tmp/file.bin",
-      data: [1, 2],
+      dataB64: "AQI=",
       append: false,
       done: false,
       sync: false,

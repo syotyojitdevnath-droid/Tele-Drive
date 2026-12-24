@@ -25,22 +25,32 @@ describe("buildBrandingCss: colors", () => {
 
   it("applies the dark background only inside html.dark", () => {
     const css = buildBrandingCss(withDefaults({ bgDark: "#101010" }));
-    expect(css).toContain("html.dark{--background:#101010}");
-    expect(css).not.toMatch(/:root\{[^}]*--background:#101010/);
+    expect(css).toContain("--td-bg-dark:#101010");
+    expect(css).toMatch(/html\.dark\{--background:var\(--td-bg-dark\)/);
+    expect(css).not.toMatch(/(:root|html:not\(\.dark\))\{[^}]*--background:/);
   });
 
-  it("applies the light background to :root and the surface variable", () => {
+  it("applies the light background to the page, the content area, cards and menus", () => {
     const css = buildBrandingCss(withDefaults({ bgLight: "#FFF8E1" }));
     expect(css).toContain("--td-bg-light:#FFF8E1");
-    expect(css).toContain("--background:#FFF8E1");
     expect(css).toContain("--c-surface:");
+    const light = /html:not\(\.dark\)\{([^}]*)\}/.exec(css)![1];
+    for (const token of ["background", "surface", "card", "popover", "sidebar"]) {
+      expect(light).toContain(`--${token}:`);
+    }
+  });
+
+  it("never lets a light color reach dark mode", () => {
+    const css = buildBrandingCss(withDefaults({ bgLight: "#FFF8E1", textLight: "#222222" }));
+    expect(css).not.toContain("html.dark{");
+    expect(/:root\{([^}]*)\}/.exec(css)![1]).not.toMatch(/--(background|foreground|surface|card):/);
   });
 
   it("applies light and dark text colors in their own scopes", () => {
     const css = buildBrandingCss(withDefaults({ textLight: "#222222", textDark: "#F0F0F0" }));
     expect(css).toContain(":root{");
-    expect(css).toContain("--foreground:#222222");
-    expect(css).toContain("html.dark{--foreground:#F0F0F0}");
+    expect(css).toMatch(/html:not\(\.dark\)\{--foreground:var\(--td-text-light\)/);
+    expect(css).toMatch(/html\.dark\{--foreground:var\(--td-text-dark\)/);
   });
 });
 

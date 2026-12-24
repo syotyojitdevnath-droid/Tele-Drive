@@ -72,7 +72,11 @@
     "skipForward": "Avanzar 10s",
     "audioTrack": "Pista de audio",
     "decodeErrorDescription": "Este formato o códec multimedia no se puede reproducir en el reproductor integrado. Puede abrirlo directamente en el reproductor del sistema (p. ej., VLC) o descargarlo.",
-    "openInSystemPlayer": "Abrir en el reproductor del sistema"
+    "openInSystemPlayer": "Abrir en el reproductor del sistema",
+    "buffering": "Cargando…",
+    "waitingForNetwork": "Esperando la red…",
+    "networkErrorDescription": "Se perdió la conexión con Telegram. Comprueba tu conexión a internet e inténtalo de nuevo. La reproducción continúa desde el mismo punto.",
+    "tryAgain": "Reintentar"
   },
   "archive": {
     "badge": "ARCHIVO {{ext}}",

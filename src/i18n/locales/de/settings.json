@@ -235,6 +235,13 @@
       "cancel": "Abbrechen",
       "scanningHint": "Suche nach nicht indexierten Dateien und älteren Katalog-Snapshots in deinem Speicherkanal…",
       "rateLimited": "Telegram-Ratenlimit erreicht – erneuter Versuch in {{seconds}}s…"
+    },
+    "cache": {
+      "title": "Cache auf diesem Gerät",
+      "description": "Vorschauen und geöffnete Videos. Bei Bedarf werden sie neu geladen. Deine Dateien in Telegram und offline verfügbare Dateien bleiben erhalten.",
+      "clear": "Cache leeren",
+      "cleared": "{{size}} freigegeben",
+      "failed": "Der Cache konnte nicht geleert werden."
     }
   },
   "about": {

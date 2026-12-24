@@ -733,7 +733,7 @@ export default function DriveLayout() {
           ) : (
             <div className="w-full flex items-center gap-1.5 sm:gap-2">
               {/* Google Drive Mobile Floating Search Bar */}
-              <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 h-11 sm:h-12 px-2 sm:px-2.5 rounded-full bg-[color:var(--c-F0F4F9)] dark:bg-[#1a1b1e] border border-slate-200/80 dark:border-white/[0.04] shadow-xs">
+              <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 h-11 sm:h-12 px-2 sm:px-2.5 rounded-full bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-161719)] border border-slate-200/80 dark:border-white/[0.04] shadow-xs">
                 <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
                   <SheetTrigger asChild>
                     <button

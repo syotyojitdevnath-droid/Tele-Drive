@@ -102,6 +102,8 @@ export const androidBridge = {
   notificationStatus: () => call<NotificationState>("notificationStatus"),
   requestNotifications: () => call<NotificationState>("requestNotifications"),
   openAppSettings: () => call<void>("openAppSettings"),
+  /** Shows a file from the preview cache or the offline folder in another app. */
+  openFile: (path: string, mime: string) => call<void>("openFile", { path, mime }),
 
   pickFiles: async () => (await call<{ files: PickedFile[] }>("pickFiles")).files,
   /** Opens Android's folder picker. Resolves with null when the user goes back without choosing. */

@@ -20,6 +20,7 @@ const METHODS: &[&str] = &[
     "listFolder",
     "notificationStatus",
     "openAppSettings",
+    "openFile",
     "pickFiles",
     "pickFolder",
     "releaseUri",

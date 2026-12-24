@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useBrandStore } from "@/stores/brandStore";
 import { buildBrandingCss } from "@/lib/branding/brandCss";
+import { setDynamicCss } from "@/lib/runtime/dynamicStyles";
 
 const STYLE_ID = "app-branding-style";
 
@@ -15,15 +16,13 @@ export function useBranding() {
   const folderSize = useBrandStore((s) => s.folderSize);
   const fileSize = useBrandStore((s) => s.fileSize);
 
-  useEffect(() => {
-    let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
-    if (!el) {
-      el = document.createElement("style");
-      el.id = STYLE_ID;
-      document.head.appendChild(el);
-    }
-    el.textContent = buildBrandingCss({
-      primaryColor, bgLight, bgDark, textLight, textDark, textScale, folderSize, fileSize,
-    });
+  // Before the first paint, so the app does not start in the default colors.
+  useLayoutEffect(() => {
+    setDynamicCss(
+      STYLE_ID,
+      buildBrandingCss({
+        primaryColor, bgLight, bgDark, textLight, textDark, textScale, folderSize, fileSize,
+      })
+    );
   }, [primaryColor, bgLight, bgDark, textLight, textDark, textScale, folderSize, fileSize]);
 }

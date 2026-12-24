@@ -2,4 +2,8 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <external-path name="my_images" path="." />
   <cache-path name="my_cache_images" path="." />
+  <!-- "Open in system app": downloaded previews and files marked "Available offline". Both folders
+       are next to files/. Login data and settings are in other folders and cannot be shared. -->
+  <files-path name="previews" path="../preview_cache/" />
+  <files-path name="offline" path="../offline_files/" />
 </paths>

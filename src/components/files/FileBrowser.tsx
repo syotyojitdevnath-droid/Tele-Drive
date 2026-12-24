@@ -67,6 +67,7 @@ import { getFileCategory } from "@/lib/files/fileUtils";
 import { isEditableFile } from "@/lib/files/editableTypes";
 import {
   getCachedThumbnailUrl,
+  hasThumbnailsToRetry,
   invalidateThumbnailCache,
   requestFileThumbnails,
 } from "@/lib/files/thumbnails";
@@ -527,6 +528,8 @@ const FileGridCard = React.memo(function FileGridCard({
 interface FileListRowProps {
   file: TeleFile;
   index: number;
+  thumbSrc: string | undefined;
+  onThumbError: (file: TeleFile, badSrc: string) => void;
   isDir: boolean;
   isSelected: boolean;
   isBeingDragged: boolean;
@@ -559,6 +562,8 @@ interface FileListRowProps {
 const FileListRow = React.memo(function FileListRow({
   file,
   index,
+  thumbSrc,
+  onThumbError,
   isDir,
   isSelected,
   isBeingDragged,
@@ -630,7 +635,22 @@ const FileListRow = React.memo(function FileListRow({
         </td>
         <td className="py-2 sm:py-3 px-2.5 sm:px-4 font-medium text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] text-xs md:text-sm w-full sm:w-auto">
           <div className="flex items-center gap-2.5 sm:gap-3 pointer-events-none">
-            <FileIcon name={file.name} mime={file.mime} size="sm" className="shrink-0" />
+            <div
+              data-thumb-id={isDir ? undefined : file.id}
+              className="h-8 w-8 shrink-0 flex items-center justify-center overflow-hidden rounded-md"
+            >
+              {thumbSrc ? (
+                <img
+                  src={thumbSrc}
+                  alt=""
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                  onError={() => onThumbError(file, thumbSrc)}
+                />
+              ) : (
+                <FileIcon name={file.name} mime={file.mime} size="sm" className="shrink-0" />
+              )}
+            </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
@@ -775,6 +795,8 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   const [infoTarget, setInfoTarget] = useState<TeleFile | null>(null);
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
+  /** Increased to ask for missing thumbnails again. */
+  const [thumbRetry, setThumbRetry] = useState(0);
   const [failedThumbSrcs, setFailedThumbSrcs] = useState<Record<string, string>>({});
 
   // Progressive render limit for memory & DOM performance on large directories.
@@ -1113,7 +1135,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   }, []);
   // Runs after every render so newly rendered cards get observed. Already observed nodes are skipped.
   useEffect(() => {
-    if (viewMode !== "grid" || typeof IntersectionObserver === "undefined") return;
+    if (typeof IntersectionObserver === "undefined") return;
     if (!thumbObserverRef.current) {
       thumbObserverRef.current = new IntersectionObserver(
         (entries) => {
@@ -1125,7 +1147,8 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
             thumbFlushTimerRef.current = setTimeout(flushThumbViewChanges, 120);
           }
         },
-        { rootMargin: "320px 0px" }
+        // The list scrolls inside its own box, which needs `scrollMargin` (Chromium 120 and later).
+        { rootMargin: "320px 0px", scrollMargin: "320px 0px" } as IntersectionObserverInit
       );
     }
     const observer = thumbObserverRef.current;
@@ -1143,11 +1166,19 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
     thumbObserverRef.current = null;
   }, []);
 
-  // Lazily resolve compact thumbnails for visible Grid cards without writing
+  // After a lost connection the visible cards ask again by themselves.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && hasThumbnailsToRetry()) setThumbRetry((n) => n + 1);
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Lazily resolve compact thumbnails for visible cards and rows without writing
   // ephemeral local/blob URLs back into the synced Telegram Schema v3 index.
   // Batches state commits in 50ms windows to avoid N full-grid re-renders per scroll.
   useEffect(() => {
-    if (viewMode !== "grid" || regularFiles.length === 0) return;
+    if (regularFiles.length === 0) return;
     const rendered = regularFiles.slice(0, renderLimit);
     // Without IntersectionObserver (very old WebViews) fall back to the rendered window.
     const visible =
@@ -1189,7 +1220,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       if (flushTimer) clearTimeout(flushTimer);
       cancel();
     };
-  }, [viewMode, regularFiles, renderLimit, thumbViewIds]);
+  }, [viewMode, regularFiles, renderLimit, thumbViewIds, thumbRetry]);
 
   // Breadcrumbs — only recompute when folderPath/mode change.
   // For `mode === "backups"` the link prefix is the Backups route so the
@@ -1279,60 +1310,15 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       return;
     }
     try {
-      const { appLocalDataDir, join } = await import("@tauri-apps/api/path");
-      const { invoke } = await import("@tauri-apps/api/core");
-      const { openPath } = await import("@tauri-apps/plugin-opener");
-      const { exists } = await import("@tauri-apps/plugin-fs");
-      const { streamFileToLocalPath } = await import("@/lib/telegram/downloader");
-      const { saveBinaryFile } = await import("@/lib/storage/safeFileWriter");
-      const { readOfflineCache, isCachedOffline } = await import("@/lib/storage/offlineStorage");
-
-      const safeName = file.name.replace(/[/\\?%*:|"<>]/g, "_").trim() || "file";
-      const expectedPlainSize = file.enc?.plainSize ?? file.size;
-      let tempFilePath = await invoke<string | null>("check_preview_cache", {
-        fileName: `${file.id}_${safeName}`,
-        expectedSize: expectedPlainSize > 0 ? expectedPlainSize : null,
-      }).catch(() => null);
-
-      if (!tempFilePath) {
-        const cacheDir = await appLocalDataDir();
-        tempFilePath = await join(cacheDir, `temp_${file.id}_${safeName}`);
-
-        let fileReady = false;
-        try {
-          fileReady = await exists(tempFilePath);
-        } catch {
-          fileReady = false;
-        }
-
-        if (!fileReady) {
-          if (file.offline && (await isCachedOffline(file.id))) {
-            const offlineBuf = await readOfflineCache(file.id);
-            await saveBinaryFile(tempFilePath, offlineBuf);
-          } else {
-            toast.info(t("browser.systemApp.preparing", { name: file.name }));
-            await streamFileToLocalPath(
-              file.channelId,
-              file.messageId,
-              tempFilePath,
-              undefined,
-              undefined,
-              file.size,
-              {
-                segments: file.segments,
-                enc: file.enc,
-                plainSize: file.enc?.plainSize ?? file.size,
-              }
-            );
-          }
-        }
-      }
-
+      const { openInSystemApp } = await import("@/lib/files/openInSystemApp");
+      const toastId = `open-${file.id}`;
       try {
-        await openPath(tempFilePath);
-      } catch (openerErr) {
-        logger.warn("plugin-opener failed, invoking native open_file_in_system_viewer:", openerErr);
-        await invoke("open_file_in_system_viewer", { path: tempFilePath });
+        await openInSystemApp(file, {
+          onProgress: (pct) =>
+            toast.loading(`${t("browser.systemApp.preparing", { name: file.name })} ${Math.round(pct)}%`, { id: toastId }),
+        });
+      } finally {
+        toast.dismiss(toastId);
       }
       toast.success(t("browser.systemApp.opened", { name: file.name }));
     } catch (err: any) {
@@ -1476,11 +1462,18 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
     }
   }, []);
 
+  /** The picture to show, or undefined. An address that failed to load is not used again. */
+  const thumbSrcOf = (file: TeleFile): string | undefined =>
+    [file.thumbnailUrl, thumbUrls[file.id], getCachedThumbnailUrl(file)].find(
+      (src) => src && src !== failedThumbSrcs[file.id]
+    );
+
   const handleThumbError = useCallback((file: TeleFile, badSrc: string) => {
-    invalidateThumbnailCache(file);
+    const canRetry = invalidateThumbnailCache(file);
     setFailedThumbSrcs((prev) =>
       prev[file.id] === badSrc ? prev : { ...prev, [file.id]: badSrc }
     );
+    if (canRetry) setThumbRetry((n) => n + 1);
     setThumbUrls((prev) => {
       if (!prev[file.id]) return prev;
       const next = { ...prev };
@@ -2009,15 +2002,11 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   const isSelected = selectedIdsSet.has(file.id);
                   const isBeingDragged =
                     draggedId !== null && (draggedId === file.id || (isSelected && selectedIdsSet.has(draggedId)));
-                  const rawThumbSrc = file.thumbnailUrl || thumbUrls[file.id] || getCachedThumbnailUrl(file);
-                  const thumbSrc =
-                    rawThumbSrc && failedThumbSrcs[file.id] !== rawThumbSrc
-                      ? rawThumbSrc
-                      : undefined;
+                  const thumbSrc = thumbSrcOf(file);
                   const thumbState = resolveThumbState({
                     url: thumbSrc,
                     resolved: thumbUrls[file.id],
-                    loadFailed: Boolean(rawThumbSrc) && failedThumbSrcs[file.id] === rawThumbSrc,
+                    loadFailed: false,
                   });
                   return (
                     <FileGridCard
@@ -2102,6 +2091,8 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                     key={file.id}
                     file={file}
                     index={index}
+                    thumbSrc={isDir ? undefined : thumbSrcOf(file)}
+                    onThumbError={handleThumbError}
                     isDir={isDir}
                     isSelected={isSelected}
                     isBeingDragged={isBeingDragged}
@@ -2329,7 +2320,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       {/* Mobile Context Menu Bottom Sheet */}
       {isMobile && (
         <Sheet open={!!mobileContextFile} onOpenChange={(open) => !open && setMobileContextFile(null)}>
-          <SheetContent side="bottom" className="rounded-t-2xl px-4 sm:px-6 pt-5 pb-[calc(var(--safe-area-bottom,0px)+1rem)] max-h-[85dvh] overflow-y-auto bg-[color:var(--c-surface)] dark:bg-[#0d0e11] border-t dark:border-white/[0.08]">
+          <SheetContent side="bottom" className="rounded-t-2xl px-4 sm:px-6 pt-5 pb-[calc(var(--safe-area-bottom,0px)+1rem)] max-h-[85dvh] overflow-y-auto bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0C0D0F)] border-t dark:border-white/[0.08]">
             {mobileContextFile && (
               <div className="space-y-4 select-none">
                 <div className="flex items-center gap-3 border-b dark:border-white/[0.04] pb-3">

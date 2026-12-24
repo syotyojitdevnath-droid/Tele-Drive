@@ -71,7 +71,7 @@ export function FileInfoDialog({
       <DialogContent className="sm:max-w-md rounded-2xl p-6 bg-[color:var(--c-surface)] dark:bg-[color:var(--c-141518)] border border-slate-200/80 dark:border-white/[0.08]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3 text-base font-semibold text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] pr-6">
-            <div className="h-10 w-10 rounded-xl bg-[color:var(--c-F0F4F9)] dark:bg-[#1e2024] flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-1F2124)] flex items-center justify-center shrink-0">
               {stats.isDirectory ? (
                 <FolderIcon className="h-6 w-6" />
               ) : (
@@ -108,7 +108,7 @@ export function FileInfoDialog({
           </div>
 
           {/* Core Metadata Grid */}
-          <dl className="divide-y divide-slate-100 dark:divide-white/[0.06] rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-[#f8fafc] dark:bg-[color:var(--c-0C0D0F)] px-3.5 text-xs">
+          <dl className="divide-y divide-slate-100 dark:divide-white/[0.06] rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-[color:var(--c-F8FAFD)] dark:bg-[color:var(--c-0C0D0F)] px-3.5 text-xs">
             <div className="py-2.5 flex items-center justify-between gap-3">
               <dt className="flex items-center gap-2 text-[color:var(--c-747775)] dark:text-[color:var(--c-8E918F)] shrink-0">
                 <HardDrive className="h-3.5 w-3.5" />

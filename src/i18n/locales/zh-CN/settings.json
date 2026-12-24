@@ -235,6 +235,13 @@
       "cancel": "取消",
       "scanningHint": "正在存储频道中查找未编入索引的文件和较早的目录快照…",
       "rateLimited": "已达到 Telegram 速率限制 — {{seconds}}秒后重试…"
+    },
+    "cache": {
+      "title": "此设备上的缓存",
+      "description": "您打开过的预览和视频，需要时会重新下载。Telegram 中的文件和标记为离线可用的文件会保留。",
+      "clear": "清除缓存",
+      "cleared": "已释放 {{size}}",
+      "failed": "无法清除缓存。"
     }
   },
   "about": {

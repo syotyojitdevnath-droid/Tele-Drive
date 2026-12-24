@@ -1,7 +1,9 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import {
+  BLACK_FRAME_MEAN_LUMA,
   meanLuminance,
   pickBestFrameIndex,
+  streamSeekCandidates,
   videoSeekCandidates,
 } from "@/lib/files/videoThumbPolicy";
 import { getClient } from "../telegram/client";
@@ -9,11 +11,14 @@ import { canonicalChannelId } from "../telegram/peerId";
 import { finalizeDownloadFile, writeDownloadChunk } from "../storage/downloadStreamWriter";
 import {
   getFileExtension,
+  getMediaMimeType,
   IMAGE_EXTS,
   UNRENDERABLE_IMAGE_EXTS,
   VIDEO_EXTS,
 } from "./fileUtils";
 import type { TeleFile } from "../types";
+import { canStreamMedia, isConnectionError, openMediaStream, whenPlaybackIdle } from "../media/mediaStream";
+import { logger } from "@/lib/logger";
 
 export const THUMB_MAX_DIMENSION = 320;
 export const LEGACY_IMAGE_THUMB_MAX_BYTES = 5 * 1024 * 1024;
@@ -23,6 +28,15 @@ export const UPLOAD_THUMB_MAX_BYTES = 40 * 1024 * 1024;
 
 const THUMB_BATCH_SIZE = 20;
 const LEGACY_THUMB_CONCURRENCY = 2;
+/** Thumbnails fetched from Telegram at the same time. */
+const THUMB_DOWNLOAD_CONCURRENCY = 4;
+/** After a network problem a thumbnail is asked for again, but not before this time. */
+const THUMB_RETRY_AFTER_MS = 15_000;
+/** A picture that fails to display this often is given up until the app restarts. */
+const MAX_BROKEN_IMAGES = 2;
+/** Data used at most to make a preview of one video that has none in Telegram (6 MiB). */
+const STREAM_THUMB_MAX_PARTS = 24;
+const STREAM_THUMB_READ_AHEAD = 1;
 
 const BROWSER_THUMB_IMAGE_EXTS = new Set([
   "jpg",
@@ -304,16 +318,41 @@ function seekVideo(video: HTMLVideoElement, time: number, timeoutMs = 2500): Pro
 async function renderVideoFileToThumbBytes(file: Blob): Promise<Uint8Array | null> {
   if (typeof document === "undefined") return null;
   const url = URL.createObjectURL(file);
+  try {
+    return await renderVideoUrlToThumbBytes(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+interface FrameLimits {
+  loadTimeoutMs: number;
+  seekTimeoutMs: number;
+  /** Every further moment has to be downloaded, so the first clear picture is taken. */
+  isStream: boolean;
+}
+
+const LOCAL_FRAME_LIMITS: FrameLimits = { loadTimeoutMs: 6000, seekTimeoutMs: 2500, isStream: false };
+const STREAM_FRAME_LIMITS: FrameLimits = { loadTimeoutMs: 20_000, seekTimeoutMs: 12_000, isStream: true };
+
+async function renderVideoUrlToThumbBytes(
+  url: string,
+  limits: FrameLimits = LOCAL_FRAME_LIMITS
+): Promise<Uint8Array | null> {
+  if (typeof document === "undefined") return null;
   const video = document.createElement("video");
+  // Without this the page may not read back the frame of a stream.
+  if (!url.startsWith("blob:")) video.crossOrigin = "anonymous";
   video.muted = true;
   video.playsInline = true;
-  video.preload = "auto";
+  // "metadata" keeps a stream from loading ahead. Only the moment of the picture is needed.
+  video.preload = url.startsWith("blob:") ? "auto" : "metadata";
 
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         reject(new Error("video thumb timeout"));
-      }, 6000);
+      }, limits.loadTimeoutMs);
       video.onloadeddata = () => {
         window.clearTimeout(timer);
         resolve();
@@ -335,18 +374,20 @@ async function renderVideoFileToThumbBytes(file: Blob): Promise<Uint8Array | nul
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
 
-    const candidates = videoSeekCandidates(video.duration);
+    const candidates = limits.isStream ? streamSeekCandidates(video.duration) : videoSeekCandidates(video.duration);
     const lumas: number[] = [];
     const canvases: HTMLCanvasElement[] = [];
     for (const time of candidates) {
-      if (time > 0) await seekVideo(video, time);
+      if (time > 0) await seekVideo(video, time, limits.seekTimeoutMs);
       ctx.drawImage(video, 0, 0, width, height);
-      lumas.push(meanLuminance(ctx.getImageData(0, 0, width, height).data, 8));
+      const luma = meanLuminance(ctx.getImageData(0, 0, width, height).data, 8);
+      lumas.push(luma);
       const copy = document.createElement("canvas");
       copy.width = width;
       copy.height = height;
       copy.getContext("2d")?.drawImage(canvas, 0, 0);
       canvases.push(copy);
+      if (limits.isStream && luma >= BLACK_FRAME_MEAN_LUMA) break;
     }
 
     const best = pickBestFrameIndex(lumas);
@@ -357,8 +398,43 @@ async function renderVideoFileToThumbBytes(file: Blob): Promise<Uint8Array | nul
   } finally {
     video.removeAttribute("src");
     video.load();
-    URL.revokeObjectURL(url);
   }
+}
+
+/**
+ * Makes a preview for a video without one in Telegram, for example a large file sent as a document.
+ * Reads only the parts that the player needs for one frame. The parts stay in the cache, so opening
+ * the video afterwards starts faster.
+ */
+async function renderStreamToThumbBytes(file: TeleFile): Promise<Uint8Array | null> {
+  await whenPlaybackIdle();
+  let endEarly = () => {};
+  const ended = new Promise<null>((resolve) => {
+    endEarly = () => resolve(null);
+  });
+  const stream = await openMediaStream(file, {
+    readAhead: STREAM_THUMB_READ_AHEAD,
+    maxParts: STREAM_THUMB_MAX_PARTS,
+    onStatus: (status) => {
+      if (status === "limit" || status === "failed") endEarly();
+    },
+  });
+  try {
+    const bytes = await Promise.race([renderVideoUrlToThumbBytes(stream.url, STREAM_FRAME_LIMITS), ended]);
+    if (!bytes && (stream.status === "stalled" || stream.status === "failed")) {
+      throw new Error("The connection failed");
+    }
+    return bytes;
+  } finally {
+    await stream.close();
+  }
+}
+
+/** True for a video of any size whose preview can be made from a stream. */
+function canMakeThumbFromStream(file: TeleFile): boolean {
+  if (!isThumbnailEligible(file) || !canStreamMedia(file)) return false;
+  const ext = getFileExtension(file.name);
+  return BROWSER_THUMB_VIDEO_EXTS.has(ext) || ext === "mkv" || /^video\/(mp4|webm|quicktime|x-m4v)$/.test((file.mime || "").toLowerCase());
 }
 
 /**
@@ -400,8 +476,22 @@ export async function generateUploadThumbnail(
 
 // Runtime session cache (`channelId:messageId` -> asset:// or blob: URL, or `null` if confirmed missing).
 const thumbMemoryCache = new Map<string, string | null>();
-const inflightThumbKeys = new Set<string>();
 const createdBlobUrls = new Set<string>();
+/** When a thumbnail last failed for a reason that can pass, such as a lost connection. */
+const thumbFailedAt = new Map<string, number>();
+/** How often the picture of a file could not be displayed. */
+const brokenImages = new Map<string, number>();
+
+/** Cards that wait for a thumbnail. One download serves all of them. */
+interface ThumbWaiter {
+  fileId: string;
+  onResolved: (fileId: string, url: string) => void;
+}
+const thumbWaiters = new Map<string, Set<ThumbWaiter>>();
+/** Files whose thumbnail is being fetched right now. */
+const activeThumbKeys = new Set<string>();
+/** Increased on logout, so results for the previous account are dropped. */
+let thumbGeneration = 0;
 
 function thumbCacheKey(channelId: string, messageId: number): string {
   return `${channelId}:${messageId}`;
@@ -422,16 +512,38 @@ export function clearThumbnailMemoryCache(): void {
       URL.revokeObjectURL(url);
     }
   }
+  thumbGeneration += 1;
   createdBlobUrls.clear();
   thumbMemoryCache.clear();
-  inflightThumbKeys.clear();
+  thumbFailedAt.clear();
+  brokenImages.clear();
+  thumbWaiters.clear();
+  activeThumbKeys.clear();
 }
 
+/**
+ * Call this when a thumbnail image could not be displayed, for example because the system removed the
+ * cached file. The next request fetches it again. Returns false when it is not worth another try.
+ */
 export function invalidateThumbnailCache(
   file: Pick<TeleFile, "channelId" | "messageId">
-): void {
-  if (!file.messageId) return;
-  thumbMemoryCache.set(thumbCacheKey(file.channelId, file.messageId), null);
+): boolean {
+  if (!file.messageId) return false;
+  const key = thumbCacheKey(file.channelId, file.messageId);
+  const failures = (brokenImages.get(key) ?? 0) + 1;
+  brokenImages.set(key, failures);
+  if (failures > MAX_BROKEN_IMAGES) {
+    thumbMemoryCache.set(key, null);
+    return false;
+  }
+  thumbMemoryCache.delete(key);
+  return true;
+}
+
+/** The address changes after a failure. Otherwise the browser would show its remembered error. */
+function cachedFileUrl(key: string, path: string): string {
+  const failures = brokenImages.get(key) ?? 0;
+  return failures > 0 ? `${convertFileSrc(path)}?retry=${failures}` : convertFileSrc(path);
 }
 
 async function renderPdfBytesToThumbBytes(bytes: Uint8Array): Promise<Uint8Array | null> {
@@ -505,7 +617,7 @@ export async function seedThumbnailCache(
       });
       await writeDownloadChunk(targetPath, bytes, false);
       await finalizeDownloadFile(targetPath);
-      const url = convertFileSrc(targetPath);
+      const url = cachedFileUrl(key, targetPath);
       thumbMemoryCache.set(key, url);
       return url;
     } catch {
@@ -547,6 +659,9 @@ function drainLegacyQueue(): void {
 
 async function resolveFromLocalDiskCache(file: TeleFile): Promise<string | null> {
   if (!isTauriRuntime()) return null;
+  const key = thumbCacheKey(file.channelId, file.messageId);
+  // The stored picture was just reported as broken, so a new one is needed.
+  if (brokenImages.has(key)) return null;
   try {
     const thumbPath = await invoke<string | null>("check_preview_cache", {
       fileName: thumbnailCacheFilename(file.channelId, file.messageId),
@@ -583,222 +698,238 @@ function toUint8Array(raw: unknown): Uint8Array | null {
   return null;
 }
 
+/** Stores the result and shows it on every card that waits for it. `null` means there is none. */
+function finishThumb(key: string, url: string | null): void {
+  thumbMemoryCache.set(key, url);
+  thumbFailedAt.delete(key);
+  settleWaiters(key, url ?? "");
+}
+
+/** Ends an attempt that may succeed later. Nothing is remembered as missing. */
+function postponeThumb(key: string): void {
+  thumbFailedAt.set(key, Date.now());
+  settleWaiters(key, "");
+}
+
+/** True when a thumbnail failed because of the connection and enough time has passed to try again. */
+export function hasThumbnailsToRetry(): boolean {
+  const now = Date.now();
+  return [...thumbFailedAt.values()].some((at) => now - at >= THUMB_RETRY_AFTER_MS);
+}
+
+function settleWaiters(key: string, url: string): void {
+  const waiters = thumbWaiters.get(key);
+  thumbWaiters.delete(key);
+  // "" tells the card that the request ended without an image (designed fallback).
+  waiters?.forEach(({ fileId, onResolved }) => onResolved(fileId, url));
+}
+
+/** False once every card that asked for it was scrolled away. Its download is then not started. */
+function isWanted(key: string): boolean {
+  return (thumbWaiters.get(key)?.size ?? 0) > 0;
+}
+
+/** Creates the preview on this device from the file itself. */
+async function generateThumbBytes(client: any, msg: any, file: TeleFile): Promise<Uint8Array | null> {
+  const isSingleMessage = !file.segments || file.segments.length <= 1;
+  if (!(isSingleMessage && isLegacyRasterThumbCandidate(file)) && canMakeThumbFromStream(file)) {
+    return renderStreamToThumbBytes(file);
+  }
+  const kind = !isSingleMessage
+    ? null
+    : isLegacyRasterThumbCandidate(file)
+      ? "image"
+      : isLegacyVideoThumbCandidate(file)
+        ? "video"
+        : isPdfThumbCandidate(file)
+          ? "pdf"
+          : null;
+  if (!kind) return null;
+
+  const bytes = toUint8Array(await client.downloadMedia(msg, {}));
+  if (!bytes || bytes.length === 0) return null;
+  if (kind === "pdf") return renderPdfBytesToThumbBytes(bytes);
+  const copy = new Uint8Array(bytes);
+  if (kind === "video") {
+    return renderVideoFileToThumbBytes(new Blob([copy.buffer], { type: getMediaMimeType(file.name, file.mime, "video") }));
+  }
+  const small = await renderImageBlobToThumbBytes(new Blob([copy.buffer], { type: file.mime || "image/jpeg" }));
+  if (small) return small;
+  return bytes.length <= 150 * 1024 && isValidRasterImageBytes(bytes) ? bytes : null;
+}
+
+/** The compact preview that Telegram stores with the message, or null. */
+async function downloadTelegramThumb(client: any, msg: any, file: TeleFile): Promise<Uint8Array | null> {
+  const thumb = pickBestTelegramThumb(msg.media);
+  if (!thumb) return null;
+  // A tiny blurred preview is skipped when the image itself is small enough to scale down.
+  if (
+    getThumbClassName(thumb) === "PhotoStrippedSize" &&
+    (!file.segments || file.segments.length <= 1) &&
+    isLegacyRasterThumbCandidate(file)
+  ) {
+    return null;
+  }
+  // Pass `.type` string so GramJS matches `PhotoSizeProgressive` too.
+  const thumbParam = typeof thumb.type === "string" && thumb.type ? thumb.type : thumb;
+  const bytes = toUint8Array(await client.downloadMedia(msg, { thumb: thumbParam } as any));
+  return isValidRasterImageBytes(bytes) ? bytes : null;
+}
+
+/** Runs `work` for every item, a few at a time. */
+async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await work(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+async function fetchThumb(client: any, msg: any, file: TeleFile, isCurrent: () => boolean): Promise<void> {
+  const key = thumbCacheKey(file.channelId, file.messageId);
+  const store = async (bytes: Uint8Array) => {
+    if (isCurrent()) finishThumb(key, await seedThumbnailCache(file.channelId, file.messageId, bytes));
+  };
+  if (!msg?.media) {
+    finishThumb(key, null);
+    return;
+  }
+  try {
+    const bytes = await downloadTelegramThumb(client, msg, file);
+    // Stored even when the card was scrolled away meanwhile, so it is not downloaded twice.
+    if (bytes) return await store(bytes);
+  } catch (error) {
+    logger.warn(`[thumbnails] Telegram preview failed for ${file.name}:`, error);
+    if (isConnectionError(error)) {
+      if (isCurrent()) postponeThumb(key);
+      return;
+    }
+  }
+  await new Promise<void>((done) => {
+    enqueueLegacyThumbWork(async () => {
+      try {
+        // Downloading a whole file for a card that is gone would be a waste.
+        if (!isCurrent() || !isWanted(key)) return;
+        const bytes = await generateThumbBytes(client, msg, file);
+        if (bytes) await store(bytes);
+        else if (isCurrent()) finishThumb(key, null);
+      } catch (error) {
+        logger.warn(`[thumbnails] Could not make a preview for ${file.name}:`, error);
+        if (isCurrent()) postponeThumb(key);
+      } finally {
+        done();
+      }
+    });
+  });
+}
+
+/** Fetches the thumbnails of one channel. Messages are looked up in groups to save requests. */
+async function fetchChannelThumbs(channelId: string, files: TeleFile[], isCurrent: () => boolean): Promise<void> {
+  const client: any = getClient();
+  if (!client.connected) await client.connect();
+  const peer = await client.getInputEntity(canonicalChannelId(channelId));
+
+  for (let offset = 0; offset < files.length && isCurrent(); offset += THUMB_BATCH_SIZE) {
+    const slice = files
+      .slice(offset, offset + THUMB_BATCH_SIZE)
+      .filter((f) => isWanted(thumbCacheKey(f.channelId, f.messageId)));
+    if (slice.length === 0) continue;
+    const messages: any[] = await client.getMessages(peer, { ids: slice.map((f) => f.messageId) });
+    // Matched by message id: Telegram may leave out deleted messages, which would shift the order.
+    const byId = new Map<number, any>();
+    for (const msg of messages) if (msg?.id) byId.set(Number(msg.id), msg);
+    await forEachLimited(slice, THUMB_DOWNLOAD_CONCURRENCY, async (file) => {
+      const key = thumbCacheKey(file.channelId, file.messageId);
+      if (!isCurrent()) return;
+      try {
+        await fetchThumb(client, byId.get(Number(file.messageId)), file, isCurrent);
+      } finally {
+        if (isCurrent()) activeThumbKeys.delete(key);
+      }
+    });
+  }
+}
+
 /**
- * Resolves thumbnails for a batch of visible Grid items:
- * 1. Reuses in-memory and `$APPLOCALDATA/preview_cache` hits with zero network RPCs.
- * 2. Batches Telegram `getMessages` (`<= 20` IDs/RPC) and downloads compact `doc.thumbs`/`photo.sizes`.
- * 3. Falls back safely (`<= 3 MiB` raster images, 2-worker limit) when legacy uploads lack `doc.thumbs`.
+ * Resolves thumbnails for the visible grid items:
+ * 1. Reuses pictures in memory and in `$APPLOCALDATA/preview_cache` without any network request.
+ * 2. Looks up Telegram messages in groups and downloads the compact preview stored with them.
+ * 3. Makes a preview from the file itself when Telegram has none.
+ *
+ * The returned function says that these cards no longer need the result. A download that already runs
+ * is finished and kept for later. One that is still waiting is dropped.
  */
 export function requestFileThumbnails(
   files: TeleFile[],
   onResolved: (fileId: string, url: string) => void
 ): () => void {
-  let cancelled = false;
+  const mine: Array<[key: string, waiter: ThumbWaiter]> = [];
+  const toStart: TeleFile[] = [];
 
-  const candidates = files.filter((file) => {
-    if (!isThumbnailEligible(file)) return false;
+  for (const file of files) {
+    if (!isThumbnailEligible(file)) continue;
     const key = thumbCacheKey(file.channelId, file.messageId);
     if (thumbMemoryCache.has(key)) {
-      // "" tells the UI the thumbnail request finished without an image (designed fallback).
       onResolved(file.id, thumbMemoryCache.get(key) || "");
-      return false;
+      continue;
     }
-    return !inflightThumbKeys.has(key);
-  });
-
-  if (candidates.length === 0) {
-    return () => {
-      cancelled = true;
-    };
+    if (Date.now() - (thumbFailedAt.get(key) ?? -Infinity) < THUMB_RETRY_AFTER_MS) {
+      onResolved(file.id, "");
+      continue;
+    }
+    const waiter = { fileId: file.id, onResolved };
+    const waiters = thumbWaiters.get(key) ?? new Set<ThumbWaiter>();
+    waiters.add(waiter);
+    thumbWaiters.set(key, waiters);
+    mine.push([key, waiter]);
+    if (!activeThumbKeys.has(key)) {
+      activeThumbKeys.add(key);
+      toStart.push(file);
+    }
   }
 
-  for (const file of candidates) {
-    inflightThumbKeys.add(thumbCacheKey(file.channelId, file.messageId));
-  }
-
-  void (async () => {
-    try {
-      const uncachedByChannel = new Map<string, TeleFile[]>();
-
-      await Promise.all(
-        candidates.map(async (file) => {
-          const key = thumbCacheKey(file.channelId, file.messageId);
-          const localUrl = await resolveFromLocalDiskCache(file);
-          if (cancelled) return;
-          if (localUrl) {
-            thumbMemoryCache.set(key, localUrl);
-            inflightThumbKeys.delete(key);
-            onResolved(file.id, localUrl);
-            return;
-          }
-          const list = uncachedByChannel.get(file.channelId) ?? [];
-          list.push(file);
-          uncachedByChannel.set(file.channelId, list);
-        })
-      );
-
-      if (cancelled || uncachedByChannel.size === 0) return;
-
-      const client = getClient();
-      if (!client.connected) {
-        await client.connect().catch(() => {});
-      }
-
-      for (const [channelId, channelFiles] of uncachedByChannel.entries()) {
-        if (cancelled) break;
-        const peer = await client.getInputEntity(canonicalChannelId(channelId)).catch(() => null);
-        if (!peer) {
-          for (const f of channelFiles) {
-            inflightThumbKeys.delete(thumbCacheKey(f.channelId, f.messageId));
-          }
-          continue;
-        }
-
-        for (let offset = 0; offset < channelFiles.length && !cancelled; offset += THUMB_BATCH_SIZE) {
-          const slice = channelFiles.slice(offset, offset + THUMB_BATCH_SIZE);
-          let messages: any[] = [];
-          try {
-            messages = await client.getMessages(peer, {
-              ids: slice.map((f) => f.messageId),
-            });
-          } catch {
-            for (const f of slice) {
-              inflightThumbKeys.delete(thumbCacheKey(f.channelId, f.messageId));
-            }
-            continue;
-          }
-
-          const byMsgId = new Map<number, any>();
-          for (const msg of messages) {
-            if (msg?.id) byMsgId.set(Number(msg.id), msg);
-          }
-
-          for (const file of slice) {
-            const key = thumbCacheKey(file.channelId, file.messageId);
-            const msg = byMsgId.get(Number(file.messageId));
-            if (!msg?.media) {
-              thumbMemoryCache.set(key, null);
-              inflightThumbKeys.delete(key);
-              if (!cancelled) onResolved(file.id, "");
-              continue;
-            }
-
-            const bestThumb = pickBestTelegramThumb(msg.media);
-            const canLegacyRaster =
-              (!file.segments || file.segments.length <= 1) && isLegacyRasterThumbCandidate(file);
-            const canLegacyVideo =
-              !canLegacyRaster &&
-              (!file.segments || file.segments.length <= 1) &&
-              isLegacyVideoThumbCandidate(file);
-            const canPdf =
-              !canLegacyRaster &&
-              !canLegacyVideo &&
-              (!file.segments || file.segments.length <= 1) &&
-              isPdfThumbCandidate(file);
-            const hasLegacyGenerator = canLegacyRaster || canLegacyVideo || canPdf;
-
-            // Skip low-res stripped preview when full raster downscale is cheap & crisp.
-            const preferLegacyOverStripped =
-              bestThumb && getThumbClassName(bestThumb) === "PhotoStrippedSize" && canLegacyRaster;
-
-            if (bestThumb && !preferLegacyOverStripped) {
-              try {
-                // Pass `.type` string so GramJS matches `PhotoSizeProgressive` too.
-                const thumbParam =
-                  typeof bestThumb.type === "string" && bestThumb.type ? bestThumb.type : bestThumb;
-                const raw = await client.downloadMedia(msg, { thumb: thumbParam } as any);
-                const bytes = toUint8Array(raw);
-                if (!cancelled && bytes && isValidRasterImageBytes(bytes)) {
-                  const url = await seedThumbnailCache(file.channelId, file.messageId, bytes);
-                  if (!cancelled && url) {
-                    onResolved(file.id, url);
-                    inflightThumbKeys.delete(key);
-                    continue;
-                  }
-                }
-              } catch {
-                // Fall through to legacy generation when applicable
-              }
-            }
-
-            if (hasLegacyGenerator) {
-              enqueueLegacyThumbWork(async () => {
-                try {
-                  if (cancelled) return;
-                  const raw = await client.downloadMedia(msg, {});
-                  const bytes = toUint8Array(raw);
-                  if (!bytes || bytes.length === 0) {
-                    thumbMemoryCache.set(key, null);
-                    if (!cancelled) onResolved(file.id, "");
-                    return;
-                  }
-                  let thumbBytes: Uint8Array | null = null;
-                  if (canLegacyRaster) {
-                    const copy = new Uint8Array(bytes.length);
-                    copy.set(bytes);
-                    const blob = new Blob([copy.buffer], { type: file.mime || "image/jpeg" });
-                    thumbBytes = await renderImageBlobToThumbBytes(blob);
-                    if (!thumbBytes && bytes.length <= 150 * 1024 && isValidRasterImageBytes(bytes)) {
-                      thumbBytes = bytes;
-                    }
-                  } else if (canLegacyVideo) {
-                    const ext = getFileExtension(file.name);
-                    const inferredVideoMime =
-                      file.mime && file.mime.startsWith("video/")
-                        ? file.mime
-                        : ext === "mov"
-                          ? "video/quicktime"
-                          : ext === "webm"
-                            ? "video/webm"
-                            : "video/mp4";
-                    const copy = new Uint8Array(bytes.length);
-                    copy.set(bytes);
-                    thumbBytes = await renderVideoFileToThumbBytes(
-                      new Blob([copy.buffer], { type: inferredVideoMime })
-                    );
-                  } else if (canPdf) {
-                    thumbBytes = await renderPdfBytesToThumbBytes(bytes);
-                  }
-
-                  if (thumbBytes && !cancelled) {
-                    const url = await seedThumbnailCache(file.channelId, file.messageId, thumbBytes);
-                    if (!cancelled && url) {
-                      onResolved(file.id, url);
-                      return;
-                    }
-                  }
-                  thumbMemoryCache.set(key, null);
-                  if (!cancelled) onResolved(file.id, "");
-                } catch {
-                  thumbMemoryCache.set(key, null);
-                  if (!cancelled) onResolved(file.id, "");
-                } finally {
-                  inflightThumbKeys.delete(key);
-                }
-              });
-            } else {
-              thumbMemoryCache.set(key, null);
-              inflightThumbKeys.delete(key);
-              if (!cancelled) onResolved(file.id, "");
-            }
-          }
-        }
-      }
-    } catch {
-      for (const file of candidates) {
-        inflightThumbKeys.delete(thumbCacheKey(file.channelId, file.messageId));
-      }
-    }
-  })();
+  const generation = thumbGeneration;
+  const isCurrent = () => generation === thumbGeneration;
+  if (toStart.length > 0) void startThumbs(toStart, isCurrent);
 
   return () => {
-    cancelled = true;
-    for (const file of candidates) {
-      const key = thumbCacheKey(file.channelId, file.messageId);
-      if (!thumbMemoryCache.has(key)) {
-        inflightThumbKeys.delete(key);
-      }
+    for (const [key, waiter] of mine) {
+      const waiters = thumbWaiters.get(key);
+      waiters?.delete(waiter);
+      if (waiters?.size === 0) thumbWaiters.delete(key);
     }
   };
 }
 
+async function startThumbs(files: TeleFile[], isCurrent: () => boolean): Promise<void> {
+  const byChannel = new Map<string, TeleFile[]>();
+  await Promise.all(
+    files.map(async (file) => {
+      const key = thumbCacheKey(file.channelId, file.messageId);
+      const localUrl = await resolveFromLocalDiskCache(file);
+      if (!isCurrent()) return;
+      if (localUrl) {
+        activeThumbKeys.delete(key);
+        finishThumb(key, localUrl);
+        return;
+      }
+      byChannel.set(file.channelId, [...(byChannel.get(file.channelId) ?? []), file]);
+    })
+  );
+  for (const [channelId, channelFiles] of byChannel) {
+    try {
+      await fetchChannelThumbs(channelId, channelFiles, isCurrent);
+    } catch (error) {
+      logger.warn("[thumbnails] Could not look up messages:", error);
+      if (!isCurrent()) return;
+      for (const file of channelFiles) {
+        const key = thumbCacheKey(file.channelId, file.messageId);
+        if (activeThumbKeys.has(key)) postponeThumb(key);
+      }
+    } finally {
+      if (isCurrent()) {
+        for (const file of channelFiles) activeThumbKeys.delete(thumbCacheKey(file.channelId, file.messageId));
+      }
+    }
+  }
+}

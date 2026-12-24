@@ -271,6 +271,13 @@
       "cancel": "Batal",
       "scanningHint": "Mencari file yang belum terindeks dan snapshot katalog lama di saluran penyimpanan Anda…",
       "rateLimited": "Batas laju Telegram tercapai — mencoba lagi dalam {{seconds}} detik…"
+    },
+    "cache": {
+      "title": "Cache di perangkat ini",
+      "description": "Pratinjau dan video yang pernah dibuka. Akan diunduh lagi bila diperlukan. File Anda di Telegram dan file yang tersedia offline tetap aman.",
+      "clear": "Hapus cache",
+      "cleared": "{{size}} dikosongkan",
+      "failed": "Cache tidak dapat dihapus."
     }
   },
   "about": {

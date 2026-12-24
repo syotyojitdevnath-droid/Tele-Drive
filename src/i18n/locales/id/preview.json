@@ -72,7 +72,11 @@
     "skipForward": "Maju 10 dtk",
     "audioTrack": "Trek Audio",
     "decodeErrorDescription": "Format atau codec media ini tidak dapat diputar di pemutar bawaan. Anda dapat membukanya langsung di pemutar media sistem (misalnya VLC) atau mengunduhnya.",
-    "openInSystemPlayer": "Buka di Pemutar Sistem"
+    "openInSystemPlayer": "Buka di Pemutar Sistem",
+    "buffering": "Memuat video…",
+    "waitingForNetwork": "Menunggu jaringan…",
+    "networkErrorDescription": "Koneksi ke Telegram terputus. Periksa internet Anda lalu coba lagi. Pemutaran berlanjut dari posisi yang sama.",
+    "tryAgain": "Coba lagi"
   },
   "archive": {
     "badge": "ARSIP {{ext}}",

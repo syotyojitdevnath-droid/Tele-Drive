@@ -72,7 +72,11 @@
     "skipForward": "10 Sekunden vorwärts springen",
     "audioTrack": "Audiospur",
     "decodeErrorDescription": "Dieses Medienformat oder dieser Codec kann im integrierten Player nicht abgespielt werden. Sie können die Datei direkt im System-Mediaplayer (z. B. VLC) öffnen oder herunterladen.",
-    "openInSystemPlayer": "Im System-Player öffnen"
+    "openInSystemPlayer": "Im System-Player öffnen",
+    "buffering": "Wird gepuffert…",
+    "waitingForNetwork": "Warten auf das Netzwerk…",
+    "networkErrorDescription": "Die Verbindung zu Telegram wurde unterbrochen. Prüfe deine Internetverbindung und versuche es erneut. Die Wiedergabe geht an derselben Stelle weiter.",
+    "tryAgain": "Erneut versuchen"
   },
   "archive": {
     "badge": "{{ext}} ARCHIV",

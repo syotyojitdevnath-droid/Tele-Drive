@@ -4,6 +4,7 @@ import {
   meanLuminance,
   pickBestFrameIndex,
   resolveThumbState,
+  streamSeekCandidates,
   videoSeekCandidates,
 } from "@/lib/files/videoThumbPolicy";
 
@@ -73,5 +74,13 @@ describe("resolveThumbState", () => {
 
   it("is none when the request finished without a thumbnail", () => {
     expect(resolveThumbState({ url: undefined, resolved: "", loadFailed: false })).toBe("none");
+  });
+});
+
+describe("streamSeekCandidates", () => {
+  it("stays near the start, so that little has to be downloaded", () => {
+    expect(streamSeekCandidates(600)).toEqual([2, 6]);
+    expect(streamSeekCandidates(4)).toEqual([1.2, 2.4]);
+    expect(streamSeekCandidates(NaN)).toEqual([0]);
   });
 });

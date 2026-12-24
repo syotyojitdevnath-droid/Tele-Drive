@@ -9,6 +9,7 @@
  * Performance: single dynamic import on first mount, compartment reconfigure on theme change.
  */
 import { useEffect, useRef, useState } from "react";
+import { getStyleNonce } from "@/lib/runtime/dynamicStyles";
 import { logger } from "@/lib/logger";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -173,6 +174,8 @@ export function CodeEditor({ value, onChange, fileName, onCursorChange, classNam
       const state = EditorState.create({
         doc: value,
         extensions: [
+          // Without it the packaged app shows the editor without colors and layout.
+          EditorView.cspNonce.of(getStyleNonce() ?? ""),
           history(),
           drawSelection(),
           dropCursor(),

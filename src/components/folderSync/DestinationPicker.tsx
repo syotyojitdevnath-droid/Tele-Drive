@@ -105,7 +105,7 @@ export default function DestinationPicker({ initialPath, onChoose, onClose }: De
               placeholder={t("picker.newFolder")}
               aria-label={t("picker.newFolder")}
               autoComplete="off"
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-white/[0.12] bg-white dark:bg-white/[0.04] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/40"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-white/[0.12] bg-[color:var(--c-surface)] dark:bg-white/[0.04] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/40"
             />
             <Button type="submit" variant="outline" className="shrink-0 gap-1.5 rounded-lg" disabled={!newName.trim()}>
               <FolderPlus className="h-4 w-4" />

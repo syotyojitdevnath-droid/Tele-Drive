@@ -53,8 +53,10 @@ Checkbox: `[x]` means implemented in code; `[ ]` means not done or not verified.
 - [ ] Cached thumbnails reused after an app restart — NOT VERIFIED ON DEVICE
 - [x] Lazy loading with bounded concurrency — baseline behaviour (2-worker queue; batches of up to 20 IDs) — not changed, not re-measured
 - [ ] Newly uploaded videos get a generated frame thumbnail — NOT RE-VERIFIED for 0.1.7
-- [ ] Loading skeleton and designed failure fallback — NOT RE-VERIFIED for 0.1.7
-- [ ] List view thumbnails — NOT VERIFIED
+- [x] Loading skeleton and designed failure fallback — TESTED in Chromium 2026-12-24; DEVICE NOT VERIFIED
+- [x] List view thumbnails — IMPLEMENTED 2026-12-24; TESTED in Chromium; DEVICE NOT VERIFIED
+- [x] A thumbnail survives scrolling while it loads; lost connections are retried — IMPLEMENTED; TESTED — `thumbnailRequests.test.ts`
+- [x] Large videos without a Telegram preview get one from a few parts of the file — IMPLEMENTED; TESTED in Chromium
 - [ ] Encrypted media shows a consistent placeholder — NOT VERIFIED
 - [ ] Scrolling large folders stays smooth — NOT VERIFIED ON DEVICE
 
@@ -62,11 +64,11 @@ Checkbox: `[x]` means implemented in code; `[ ]` means not done or not verified.
 
 - [x] 4A: a single tap opens a video preview — IMPLEMENTED; TESTED — `tapActions.test.ts`; DEVICE NOT VERIFIED
 - [x] 4A: one tap cannot open the preview twice — IMPLEMENTED — click and double-click handling in `tapActions.ts`; DEVICE NOT VERIFIED
-- [ ] 6B: measured diagnosis of tap-to-first-frame time — NOT DONE
-- [ ] 6B: playback begins before the full download (progressive or range playback) — NOT IMPLEMENTED
-- [ ] 6B: encrypted files decrypt only the blocks needed for a range — NOT IMPLEMENTED
-- [ ] 6B: local streaming proxy or custom protocol — NOT IMPLEMENTED
-- [ ] 6B: playback start measurably faster — NOT MEASURED
+- [x] 6B: measured diagnosis of tap-to-first-frame time — DONE in Chromium: 167.7 s before (209 MB at 10 Mbps)
+- [x] 6B: playback begins before the full download — IMPLEMENTED; TESTED — `media_stream.rs`, `chunkFeeder.test.ts`, `mediaStream.test.ts`
+- [ ] 6B: encrypted files decrypt only the blocks needed for a range — NOT IMPLEMENTED (they use the full download; uploads are not encrypted at present)
+- [x] 6B: custom protocol `tdstream` — IMPLEMENTED; TESTED; DEVICE NOT VERIFIED
+- [x] 6B: playback start measurably faster — 1.4 s after, with a simulated connection; NOT MEASURED ON DEVICE
 - [ ] Seek, pause, speed, fullscreen and volume unchanged — NOT VERIFIED ON DEVICE
 - [ ] Image, PDF, audio and document previews unchanged — NOT VERIFIED (not changed; no regression test added)
 
@@ -79,7 +81,8 @@ Checkbox: `[x]` means implemented in code; `[ ]` means not done or not verified.
 - [x] Accent classes follow the Customize primary colour — IMPLEMENTED — `brandCss.ts` remaps `blue-*` steps; Folder Sync uses the same classes (`27b892a`)
 - [x] Settings persist across restarts; the store is versioned and migrates — IMPLEMENTED; TESTED — `brandStore.test.ts`
 - [x] Every reset control restores its default — IMPLEMENTED; TESTED — `brandStore.test.ts`
-- [ ] Every control verified on a device to change the running app — NOT VERIFIED ON DEVICE
+- [x] Every control changes the app under the security policy of the packaged app — TESTED in Chromium and in the packaged Linux app
+- [ ] Every control verified on a phone — NOT VERIFIED ON DEVICE
 
 ## R6 — One-way Folder Sync replacing Auto Backup
 

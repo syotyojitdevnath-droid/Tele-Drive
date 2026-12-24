@@ -24,6 +24,13 @@ export interface PipelinedDownloadOptions {
   signal?: AbortSignal;
   /** Optional pause hook awaited before scheduling or emitting parts; returns false if cancelled. */
   waitWhilePaused?: () => Promise<boolean>;
+  /** Called with the new media when Telegram's file reference expired and was renewed. */
+  onMediaRefreshed?: (media: any) => void;
+}
+
+/** Telegram file references expire after some hours. Its errors are FILE_REFERENCE_EXPIRED, _INVALID and _EMPTY. */
+function isExpiredFileReference(err: any): boolean {
+  return /FILE_REFERENCE_|FILEREF_UPGRADE_NEEDED/.test(`${err?.errorMessage ?? ""} ${err?.message ?? ""}`);
 }
 
 function toNum(val: any): number {
@@ -172,6 +179,7 @@ export async function* iteratePipelinedDownloadParts(
             const nextInfo = utils.getFileInfo(refreshedMsg.media);
             if (nextInfo.location) activeLocation = nextInfo.location;
             if (nextInfo.dcId !== undefined) activeDcId = nextInfo.dcId;
+            opts.onMediaRefreshed?.(refreshedMsg.media);
           }
         } finally {
           refreshPromise = null;
@@ -231,7 +239,7 @@ export async function* iteratePipelinedDownloadParts(
           await sleep(waitMs);
           continue;
         }
-        if (err?.errorMessage === "FILEREF_UPGRADE_NEEDED" && !refreshedRef) {
+        if (isExpiredFileReference(err) && !refreshedRef) {
           refreshedRef = true;
           if (await refreshFileReference()) continue;
         }

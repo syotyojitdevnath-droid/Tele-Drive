@@ -235,6 +235,13 @@
       "cancel": "取消",
       "scanningHint": "正在儲存頻道中尋找未建立索引的檔案與較早的目錄快照…",
       "rateLimited": "已達 Telegram 速率限制 — {{seconds}}秒後重試…"
+    },
+    "cache": {
+      "title": "此裝置上的快取",
+      "description": "您開啟過的預覽和影片，需要時會重新下載。Telegram 中的檔案和標示為離線可用的檔案會保留。",
+      "clear": "清除快取",
+      "cleared": "已釋放 {{size}}",
+      "failed": "無法清除快取。"
     }
   },
   "about": {

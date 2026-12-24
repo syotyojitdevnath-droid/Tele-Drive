@@ -8,7 +8,7 @@ import { runtimeGetVersion } from "@/lib/runtime/bridge";
 import { APP_VERSION } from "@/lib/telegram/config";
 
 const card =
-  "p-6 bg-white dark:bg-[#0c0d0f] border border-slate-200/90 dark:border-white/[0.06] rounded-2xl space-y-4 shadow-xs";
+  "p-6 bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0C0D0F)] border border-slate-200/90 dark:border-white/[0.06] rounded-2xl space-y-4 shadow-xs";
 
 /** Settings card: update source, auto-check toggle and a manual "Check for updates" button. */
 export default function UpdatesSection() {

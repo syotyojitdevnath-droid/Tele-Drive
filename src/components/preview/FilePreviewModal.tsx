@@ -49,6 +49,7 @@ import {
   FileJson,
   Type,
   MoreVertical,
+  RefreshCw,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -77,7 +78,6 @@ import {
   getOfflineFilePath,
   isCachedOffline,
 } from "@/lib/storage/offlineStorage";
-import { saveBinaryFile } from "@/lib/storage/safeFileWriter";
 import { useFileStore } from "@/stores/fileStore";
 import { Button } from "@/components/ui/button";
 import { marked } from "marked";
@@ -128,6 +128,16 @@ import { getCachedThumbnailUrl } from "@/lib/files/thumbnails";
 import { useTranslation } from "react-i18next";
 import i18n from "@/i18n";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getStyleNonce } from "@/lib/runtime/dynamicStyles";
+import { openInSystemApp } from "@/lib/files/openInSystemApp";
+import {
+  canStreamMedia,
+  isConnectionError,
+  markPlayback,
+  openMediaStream,
+  previewCacheKey,
+  type MediaStream as TelegramStream,
+} from "@/lib/media/mediaStream";
 
 // ─── PDF-specific Error Boundary (isolates PDF crashes from the rest of the modal)
 class PdfErrorBoundary extends Component<{ children: ReactNode; onRetry?: () => void }, { hasError: boolean }> {
@@ -210,6 +220,8 @@ function formatTime(seconds: number): string {
   return `${pad(m)}:${pad(s)}`;
 }
 
+const SYSTEM_APP_TOAST = "open-in-system-app";
+
 // ─── Props ────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -276,11 +288,19 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
   const [imageError, setImageError]             = useState(false);
   const [readyUrl, setReadyUrl]                 = useState<string | null>(null);
   const [mediaError, setMediaError]             = useState(false);
+  /** The connection failed, as opposed to a format that the player does not know. */
+  const [isMediaOffline, setIsMediaOffline]     = useState(false);
+  /** Increased to load the same file again. `forceFullDownload` skips streaming for that attempt. */
+  const [reloadCount, setReloadCount]           = useState(0);
+  const forceFullDownloadRef                    = useRef(false);
+  const loadedFileIdRef                         = useRef<string | null>(null);
   const [isTruncatedPreview, setIsTruncatedPreview] = useState(false);
   const pdfBufferRef                            = useRef<Uint8Array | null>(null);
   const fileBufferRef                           = useRef<Uint8Array | null>(null);
   const cachedMediaPathRef                      = useRef<string | null>(null);
   const mediaBlobRetryRef                       = useRef(0);
+  /** Set while the video plays from Telegram instead of from a complete file. */
+  const mediaStreamRef                          = useRef<TelegramStream | null>(null);
   const imageBlobRetryRef                       = useRef(false);
   const [pdfData, setPdfData]                   = useState<Uint8Array | null>(null);
   const [pdfUrl, setPdfUrl]                     = useState<string | null>(null);
@@ -289,6 +309,13 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
   const videoRef = useRef<HTMLVideoElement>(null);
   const videoContainerRef = useRef<HTMLDivElement>(null);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [isVideoBuffering, setIsVideoBuffering] = useState(false);
+  const [isVideoStalled, setIsVideoStalled] = useState(false);
+  /** Position under the finger while the timeline is dragged, or null. */
+  const scrubRef = useRef<number | null>(null);
+  const scrubTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Position to continue from after the video was loaded again. */
+  const resumeAtRef = useRef(0);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoVolume, setVideoVolume] = useState(1);
@@ -458,20 +485,46 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
   }, [isVideoPlaying]);
 
   const handleVideoTimeUpdate = useCallback(() => {
-    if (!videoRef.current) return;
+    if (!videoRef.current || scrubRef.current !== null) return;
     setVideoCurrentTime(videoRef.current.currentTime);
   }, []);
 
   const handleVideoLoadedMetadata = useCallback(() => {
-    if (!videoRef.current) return;
-    setVideoDuration(videoRef.current.duration);
+    const video = videoRef.current;
+    if (!video) return;
+    setVideoDuration(video.duration);
+    if (resumeAtRef.current > 0) {
+      video.currentTime = resumeAtRef.current;
+      resumeAtRef.current = 0;
+    }
+  }, []);
+
+  /** `autoPlay` waits until the whole video could play without a pause. On a slow connection that
+   *  takes very long, so playback starts as soon as there is something to show. */
+  const startedRef = useRef(false);
+  const handleVideoCanPlay = useCallback(() => {
+    setIsVideoBuffering(false);
+    if (startedRef.current) return;
+    startedRef.current = true;
+    // Refused when the system wants a tap first. The play button stays visible then.
+    videoRef.current?.play().catch(() => {});
   }, []);
 
   const handleVideoSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!videoRef.current) return;
     const val = parseFloat(e.target.value);
-    videoRef.current.currentTime = val;
+    scrubRef.current = val;
     setVideoCurrentTime(val);
+    // Dragging passes over many positions. Only the one where it stops is loaded.
+    if (scrubTimerRef.current) clearTimeout(scrubTimerRef.current);
+    scrubTimerRef.current = setTimeout(() => {
+      scrubTimerRef.current = null;
+      scrubRef.current = null;
+      if (videoRef.current) videoRef.current.currentTime = val;
+    }, 150);
+  }, []);
+
+  useEffect(() => () => {
+    if (scrubTimerRef.current) clearTimeout(scrubTimerRef.current);
   }, []);
 
   const handleVideoVolumeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -744,6 +797,13 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
       }
     };
 
+    if (loadedFileIdRef.current !== file?.id) {
+      // Only a reload of the same file continues where it was.
+      loadedFileIdRef.current = file?.id ?? null;
+      forceFullDownloadRef.current = false;
+      resumeAtRef.current = 0;
+    }
+
     if (!file) {
       setContentUrl((prev) => {
         revokeIfBlob(prev);
@@ -763,11 +823,14 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
       setIsTruncatedPreview(false);
       setImageError(false);
       setMediaError(false);
+      setIsMediaOffline(false);
+      setIsVideoBuffering(false);
       setIsConvertingHeic(false);
       return;
     }
 
     let current = true;
+    let releasePlayback: (() => void) | null = null;
     const abortController = new AbortController();
 
     const buildDownloadOpts = (targetFile: TeleFile) => ({
@@ -776,24 +839,26 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
       plainSize: targetFile.enc?.plainSize ?? targetFile.size,
     });
 
-    const streamToPreviewCache = async (targetFile: TeleFile): Promise<string> => {
+    /** A complete copy on this device: marked "Available offline" or opened before. */
+    const findLocalCopy = async (targetFile: TeleFile): Promise<string | null> => {
       if (targetFile.offline && (await isCachedOffline(targetFile.id))) {
-        if (current) setProgress(100);
         return await getOfflineFilePath(targetFile.id);
       }
-      const safeName = targetFile.name.replace(/[/\\?%*:|"<>]/g, "_").trim() || "preview.bin";
-      const cacheKey = `${targetFile.id}_${safeName}`;
       const expectedPlainSize = targetFile.enc?.plainSize ?? targetFile.size;
-      const existing = await invoke<string | null>("check_preview_cache", {
-        fileName: cacheKey,
+      return await invoke<string | null>("check_preview_cache", {
+        fileName: previewCacheKey(targetFile),
         expectedSize: expectedPlainSize > 0 ? expectedPlainSize : null,
       }).catch(() => null);
+    };
+
+    const streamToPreviewCache = async (targetFile: TeleFile): Promise<string> => {
+      const existing = await findLocalCopy(targetFile);
       if (existing) {
         if (current) setProgress(100);
         return existing;
       }
       const targetPath = await invoke<string>("get_preview_cache_path", {
-        fileName: cacheKey,
+        fileName: previewCacheKey(targetFile),
       });
       await streamFileToLocalPath(
         targetFile.channelId,
@@ -834,6 +899,9 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
       setIsTruncatedPreview(false);
       setImageError(false);
       setMediaError(false);
+      setIsMediaOffline(false);
+      setIsVideoStalled(false);
+      startedRef.current = false;
       setIsVideoPlaying(false);
       setVideoCurrentTime(0);
       setVideoDuration(0);
@@ -909,7 +977,38 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
           return;
         }
 
-        // 2. Stream videos & audio directly to disk cache on Tauri and serve via
+        // 2a. Play a video while it downloads. A complete copy on the device is still preferred.
+        if (isVideoFile) {
+          releasePlayback = markPlayback();
+          setIsVideoBuffering(true);
+        }
+        if (isVideoFile && canStreamMedia(file) && !forceFullDownloadRef.current) {
+          const localCopy = await findLocalCopy(file);
+          if (!current) return;
+          if (!localCopy) {
+            const stream = await openMediaStream(file, {
+              signal: abortController.signal,
+              onStatus: (status) => {
+                if (!current) return;
+                setIsVideoStalled(status === "stalled");
+                if (status === "failed") {
+                  resumeAtRef.current = videoRef.current?.currentTime || resumeAtRef.current;
+                  setIsMediaOffline(true);
+                  setMediaError(true);
+                }
+              },
+            });
+            if (!current) return;
+            mediaStreamRef.current = stream;
+            setContentUrl((prev) => {
+              revokeIfBlob(prev);
+              return stream.url;
+            });
+            return;
+          }
+        }
+
+        // 2b. Stream videos & audio directly to disk cache on Tauri and serve via
         //    asset:// HTTP 206 byte-range requests instead of buffering giant media
         //    files into JS/Blob RAM.
         if (isVideoFile || isAudioFile) {
@@ -1211,7 +1310,10 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
           return;
         }
         if (current) {
-          if (!navigator.onLine && !file.offline) {
+          if (isVideoFile && isConnectionError(err)) {
+            setIsMediaOffline(true);
+            setMediaError(true);
+          } else if (!navigator.onLine && !file.offline) {
             setError(t("errors.offlineUnavailable"));
           } else {
             setError(err.message || t("errors.downloadFailed"));
@@ -1224,9 +1326,19 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
 
     return () => {
       current = false;
+      releasePlayback?.();
+      // The player keeps its connection and memory until the source is taken away.
+      const video = videoRef.current;
+      if (video) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
+      mediaStreamRef.current = null;
+      // Also closes an open stream.
       abortController.abort();
     };
-  }, [file]);
+  }, [file, reloadCount]);
 
   useEffect(() => {
     return () => {
@@ -1262,76 +1374,19 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
       return;
     }
     try {
-      const { appLocalDataDir, join } = await import("@tauri-apps/api/path");
-      const { openPath } = await import("@tauri-apps/plugin-opener");
-      const { exists } = await import("@tauri-apps/plugin-fs");
-
-      const safeName = currentFile.name.replace(/[/\\?%*:|"<>]/g, "_").trim() || "document.bin";
-      const fileExt = currentFile.name.split(".").pop()?.toLowerCase() ?? "";
-      const expectedExtSuffix = fileExt ? `.${fileExt}` : "";
-      let targetPath = cachedMediaPathRef.current;
-      // Only reuse cached path directly when it preserves the file extension so the OS picks the right app.
-      if (targetPath && expectedExtSuffix && !targetPath.toLowerCase().endsWith(expectedExtSuffix)) {
-        targetPath = null;
-      }
-
-      if (!targetPath) {
-        const previewKey = `${currentFile.id}_${safeName}`;
-        const expectedPlainSize = currentFile.enc?.plainSize ?? currentFile.size;
-        targetPath = await invoke<string | null>("check_preview_cache", {
-          fileName: previewKey,
-          expectedSize: expectedPlainSize > 0 ? expectedPlainSize : null,
-        }).catch(() => null);
-      }
-
-      if (!targetPath) {
-        const cacheDir = await appLocalDataDir();
-        const tempFilePath = await join(cacheDir, `temp_${currentFile.id}_${safeName}`);
-
-        let fileReady = false;
-        try {
-          fileReady = await exists(tempFilePath);
-        } catch {
-          fileReady = false;
-        }
-
-        if (!fileReady || fileBufferRef.current) {
-          if (fileBufferRef.current) {
-            await saveBinaryFile(tempFilePath, fileBufferRef.current);
-          } else if (pdfBufferRef.current) {
-            await saveBinaryFile(tempFilePath, pdfBufferRef.current);
-          } else if (currentFile.offline && (await isCachedOffline(currentFile.id))) {
-            const offlineBuf = await readOfflineCache(currentFile.id);
-            await saveBinaryFile(tempFilePath, offlineBuf);
-          } else {
-            toast.info(t("toast.preparingSystemViewer"));
-            await streamFileToLocalPath(
-              currentFile.channelId,
-              currentFile.messageId,
-              tempFilePath,
-              undefined,
-              undefined,
-              currentFile.size,
-              {
-                segments: currentFile.segments,
-                enc: currentFile.enc,
-                plainSize: currentFile.enc?.plainSize ?? currentFile.size,
-              }
-            );
-          }
-        }
-        targetPath = tempFilePath;
-      }
-
-      try {
-        await openPath(targetPath);
-      } catch (openerErr) {
-        logger.warn("plugin-opener failed, invoking native open_file_in_system_viewer:", openerErr);
-        await invoke("open_file_in_system_viewer", { path: targetPath });
-      }
+      // Edits that were opened here are written out first, so the other app sees them.
+      const localBytes = fileBufferRef.current ?? pdfBufferRef.current;
+      await openInSystemApp(currentFile, {
+        knownPath: cachedMediaPathRef.current,
+        bytes: localBytes,
+        onProgress: (pct) =>
+          toast.loading(`${t("toast.preparingSystemViewer")} ${Math.round(pct)}%`, { id: SYSTEM_APP_TOAST }),
+      });
+      toast.dismiss(SYSTEM_APP_TOAST);
       toast.success(t("toast.openedInSystemViewer"));
     } catch (err: any) {
       logger.error("Failed to open document in system app:", err);
+      toast.dismiss(SYSTEM_APP_TOAST);
       toast.error(t("toast.systemViewerFailed"));
       downloadFileFromTelegram(
         currentFile.channelId,
@@ -1347,13 +1402,43 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
     }
   }, [currentFile, t]);
 
+  /** Loads the open file again, for video from the same position. */
+  const reloadMedia = useCallback((fullDownload: boolean) => {
+    resumeAtRef.current = videoRef.current?.currentTime || resumeAtRef.current;
+    forceFullDownloadRef.current = fullDownload;
+    setReloadCount((n) => n + 1);
+  }, []);
+
   const handleMediaError = useCallback(async () => {
+    // Taking the source away during cleanup also reports an error.
+    if (videoRef.current && !videoRef.current.getAttribute("src")) return;
     if (!currentFile) {
       setMediaError(true);
       return;
     }
+    const stream = mediaStreamRef.current;
+    if (stream) {
+      const code = videoRef.current?.error?.code;
+      logger.warn(
+        `[FilePreviewModal] Stream playback error ${code} (${stream.status}): ${currentFile.name}`,
+        videoRef.current?.error?.message
+      );
+      if (stream.status !== "ok" || code === MediaError.MEDIA_ERR_NETWORK) {
+        resumeAtRef.current = videoRef.current?.currentTime || 0;
+        setIsMediaOffline(true);
+        setMediaError(true);
+      } else if (!(await stream.reachedPlayer())) {
+        // The format is not the reason. Fall back to downloading the whole file first.
+        if (mediaStreamRef.current === stream) reloadMedia(true);
+      } else if (mediaStreamRef.current === stream) {
+        setMediaError(true);
+        void stream.close();
+      }
+      return;
+    }
     const localPath = cachedMediaPathRef.current;
-    const MAX_BLOB_FALLBACK_BYTES = 150 * 1024 * 1024;
+    // This copies the file into memory, so it is only a last resort for small files.
+    const MAX_BLOB_FALLBACK_BYTES = 48 * 1024 * 1024;
     if (
       localPath &&
       mediaBlobRetryRef.current < 2 &&
@@ -1395,7 +1480,7 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
     }
     logger.warn(`[FilePreviewModal] Media element failed to decode: ${currentFile.name}`);
     setMediaError(true);
-  }, [currentFile]);
+  }, [currentFile, reloadMedia]);
 
   const handleEnterEdit = useCallback(() => {
     setEditContent(textContent ?? "");
@@ -2644,9 +2729,18 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
                     </span>
                   </div>
                   <p className="text-xs leading-relaxed mb-6" style={{ color: colors.muted }}>
-                    {t("media.decodeErrorDescription")}
+                    {t(isMediaOffline ? "media.networkErrorDescription" : "media.decodeErrorDescription")}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-3">
+                    {isMediaOffline && (
+                      <button
+                        onClick={() => reloadMedia(false)}
+                        className="flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold bg-[color:var(--c-0B57D0)] hover:bg-[color:var(--c-0842A0)] text-white shadow-xs transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                        {t("media.tryAgain")}
+                      </button>
+                    )}
                     <button
                       onClick={handleOpenInSystemApp}
                       className="flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold bg-[color:var(--c-0B57D0)] hover:bg-[color:var(--c-0842A0)] text-white shadow-xs transition-colors cursor-pointer"
@@ -2676,10 +2770,16 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
                 <video
                   ref={videoRef}
                   src={contentUrl}
+                  poster={getCachedThumbnailUrl(currentFile)}
                   preload="metadata"
                   playsInline
                   autoPlay
                   onClick={togglePlayVideo}
+                  onWaiting={() => setIsVideoBuffering(true)}
+                  onSeeking={() => setIsVideoBuffering(true)}
+                  onSeeked={() => setIsVideoBuffering(false)}
+                  onCanPlay={handleVideoCanPlay}
+                  onPlaying={() => setIsVideoBuffering(false)}
                   onPlay={() => setIsVideoPlaying(true)}
                   onPause={() => setIsVideoPlaying(false)}
                   onTimeUpdate={handleVideoTimeUpdate}
@@ -2693,9 +2793,19 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
                 <div
                   onClick={togglePlayVideo}
                   className={`absolute inset-0 flex items-center justify-center pointer-events-none transition-all duration-300 ${
-                    !isVideoPlaying || showVideoControls ? "opacity-100" : "opacity-0"
+                    !isVideoPlaying || showVideoControls || isVideoBuffering ? "opacity-100" : "opacity-0"
                   }`}
                 >
+                  {isVideoBuffering ? (
+                    <div role="status" className="flex flex-col items-center gap-3 text-white">
+                      <div className="h-16 w-16 flex items-center justify-center rounded-full bg-black/50 border border-white/20 backdrop-blur-md">
+                        <Loader2 className="h-7 w-7 animate-spin" />
+                      </div>
+                      <span className="text-xs font-medium px-3 py-1 rounded-full bg-black/60">
+                        {t(isVideoStalled ? "media.waitingForNetwork" : "media.buffering")}
+                      </span>
+                    </div>
+                  ) : (
                   <button className="h-16 w-16 flex items-center justify-center rounded-full bg-black/50 border border-white/20 text-white backdrop-blur-md cursor-pointer hover:scale-110 active:scale-95 transition-all pointer-events-auto duration-200 shadow-lg">
                     {isVideoPlaying ? (
                       <Pause className="h-6 w-6 fill-white" />
@@ -2703,6 +2813,7 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
                       <Play className="h-6 w-6 fill-white ml-1" />
                     )}
                   </button>
+                  )}
                 </div>
 
                 {/* Glassmorphic Control Bar */}
@@ -2840,7 +2951,7 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
                 />
 
                 {/* Inline Styles for visualizer and rotation animation */}
-                <style>{`
+                <style nonce={getStyleNonce()}>{`
                   @keyframes audio-spin {
                     from { transform: rotate(0deg); }
                     to { transform: rotate(360deg); }
