@@ -171,6 +171,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Install native Linux dependencies for Rust tests
+        run: bash .github/scripts/install-linux-deps.sh
+
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
