@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'Build type (debug or release)'
+        description: 'Build type. A debug build is several times larger and only for development.'
         required: false
-        default: 'debug'
+        default: 'release'
         type: choice
         options:
-          - debug
           - release
+          - debug
 
 permissions:
   contents: write
@@ -56,7 +56,7 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -131,13 +131,17 @@ jobs:
       - name: Build Android APK
         run: |
           BUILD_TYPE="${{ github.event.inputs.build_type }}"
+          # A tag has no input and always publishes the release build.
           if [ -z "$BUILD_TYPE" ]; then
-            BUILD_TYPE="debug"
+            BUILD_TYPE="release"
           fi
+          # Phones and tablets are ARM. The two Intel variants are only for emulators and would
+          # double the native code in the APK.
+          TARGETS=(--target aarch64 --target armv7)
           if [ "$BUILD_TYPE" = "debug" ]; then
-            npx tauri android build --apk --ci --debug
+            npx tauri android build --apk --ci --debug "${TARGETS[@]}"
           else
-            npx tauri android build --apk --ci
+            npx tauri android build --apk --ci "${TARGETS[@]}"
           fi
 
       - name: Organize APK deliverables
@@ -151,12 +155,14 @@ jobs:
             cp "$f" "release-dist/apk/$fname"
             if [[ "$fname" == *"release"* ]]; then
               cp "$f" "release-dist/apk/teledrive-v${VERSION}-universal-release.apk"
+              cp "$f" "release-dist/apk/teledrive.apk"
               cp "$f" "distribution/v${VERSION}/teledrive.apk"
               echo "✓ Staged distribution/v${VERSION}/teledrive.apk"
             fi
             if [[ "$fname" == *"debug"* ]]; then
               cp "$f" "release-dist/apk/teledrive-v${VERSION}-universal-debug.apk"
-              cp "$f" "release-dist/apk/teledrive.apk"
+              # Never replaces a release build under the name that the in-app updater downloads.
+              [ -f release-dist/apk/teledrive.apk ] || cp "$f" "release-dist/apk/teledrive.apk"
             fi
           done
           if [ ! -f "distribution/v${VERSION}/teledrive.apk" ]; then
@@ -170,6 +176,9 @@ jobs:
             fi
           fi
           ls -lh release-dist/apk/
+
+      - name: Report the APK size
+        run: node scripts/apk-size.cjs release-dist/apk/teledrive.apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v7
