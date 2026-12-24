@@ -108,9 +108,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Restore exact TeleDrive 0.1.7 source from latest verified ZIP"
-          git push origin HEAD:release/teledrive-0.1.7
+          git add -A -- . ':(exclude).github/workflows/*'
+          if git diff --cached --quiet; then
+            echo "No non-workflow source changes remain to commit."
+          else
+            git commit -m "Restore exact TeleDrive 0.1.7 source from latest verified ZIP"
+            git push origin HEAD:release/teledrive-0.1.7
+          fi
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
