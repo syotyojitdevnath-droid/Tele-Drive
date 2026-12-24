@@ -87,8 +87,9 @@ jobs:
           package = __import__("json").loads(Path("package.json").read_text(encoding="utf-8"))
           if package.get("version") != "0.1.7":
               raise SystemExit(f"Wrong package version: {package.get('version')}")
-          if "versionCode 1007" not in Path("src-tauri/gen/android/app/build.gradle.kts").read_text(encoding="utf-8"):
-              raise SystemExit("Android versionCode 1007 was not found")
+          android_gradle = Path("src-tauri/gen/android/app/build.gradle.kts").read_text(encoding="utf-8")
+          if '"1007"' not in android_gradle or '"0.1.7"' not in android_gradle:
+              raise SystemExit("Android versionCode/versionName defaults do not match 1007 / 0.1.7")
 
           # The older staging-only workflow is not part of the user's source ZIP.
           Path(".github/workflows/teledrive-v0.1.7-full-validation.yml").unlink(missing_ok=True)
