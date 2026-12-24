@@ -73,7 +73,7 @@ jobs:
                   expected_mode = row["Expected Mode"]
                   os.chmod(path, 0o755 if expected_mode == "100755" else 0o644)
                   data = path.read_bytes()
-                  blob_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest()
+                  blob_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
                   if blob_sha != row["Expected Blob Hash"]:
                       raise SystemExit(f"Source hash mismatch: {rel}")
                   actual_mode = "100755" if os.access(path, os.X_OK) else "100644"
