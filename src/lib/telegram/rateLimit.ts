@@ -144,8 +144,8 @@ export function computeRetryDelay(attempt: number, err: any): number {
  * Callback signature for retry events. Fired once per attempt that
  * will be retried (i.e. not on the final attempt or on success). Used
  * by the uploader to surface "Retrying 3/5 (FLOOD_WAIT 30s)" to the
- * progress store, so the BackupProgressOverlay can show the user the
- * upload is making progress instead of looking stuck.
+ * caller, so the user sees the upload is making progress instead of
+ * looking stuck.
  */
 export type TelegramRetryEvent = {
   /** 1-indexed attempt number that just failed. */
@@ -170,9 +170,9 @@ export type TelegramRetryEvent = {
  * @param label        Used in thrown error messages so we know which call failed.
  * @param maxAttempts  Cap on total attempts. Defaults to 5.
  * @param onRetry      Optional callback fired once per transient error
- *                     that will be retried. The BackupProgressOverlay
- *                     uses this to show "Retrying 3/5 (FLOOD_WAIT 30s)"
- *                     instead of a frozen progress bar.
+ *                     that will be retried. Callers use this to show
+ *                     "Retrying 3/5 (FLOOD_WAIT 30s)" instead of a
+ *                     frozen progress bar.
  */
 export async function withTelegramRetry<T>(
   fn: () => Promise<T>,
@@ -186,8 +186,8 @@ export async function withTelegramRetry<T>(
       return await fn();
     } catch (err: any) {
       lastErr = err;
-      if (isHardError(err)) {
-        // Bubble up hard errors immediately; no point retrying.
+      if (isHardError(err) || err?.name === "AbortError") {
+        // Bubble up hard errors and deliberate stops immediately; no point retrying.
         throw err;
       }
       if (attempt >= maxAttempts) {

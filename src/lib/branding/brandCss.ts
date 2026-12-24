@@ -1,4 +1,22 @@
-import { BRAND_DEFAULTS, FOLDER_MIN_PX, FILE_MIN_PX, GRID_COLS_MOBILE, type BrandFields } from "@/stores/brandStore";
+import {
+  BRAND_DEFAULTS,
+  FOLDER_MIN_PX,
+  FILE_MIN_PX,
+  GRID_COLS_MOBILE,
+  sanitizeBrandFields,
+  type BrandFields,
+} from "@/stores/brandStore";
+
+/**
+ * CSS custom properties that the file browser reads for its grid density. Keep these names in
+ * sync with the `var(...)` references in FileBrowser.tsx (checked by brandCss tests).
+ */
+export const GRID_CSS_VARS = {
+  folderMin: "--td-folder-min",
+  folderCols: "--td-folder-cols",
+  fileMin: "--td-file-min",
+  fileCols: "--td-file-cols",
+} as const;
 
 type Role = "primary" | "bgLight" | "bgDark" | "textLight" | "textDark";
 
@@ -85,7 +103,9 @@ const PRIMARY_STEPS: Array<[string, string]> = [
   ["950", "color-mix(in srgb, var(--td-primary) 34%, black)"],
 ];
 
-export function buildBrandingCss(s: BrandFields): string {
+export function buildBrandingCss(input: BrandFields): string {
+  // Every value is validated here as well, so raw persisted data never reaches the stylesheet.
+  const s = sanitizeBrandFields(input);
   const changed = (Object.keys(ROLE_FIELD) as RoleKey[]).filter((r) => isChanged(r, s));
   const root: string[] = [];
   const dark: string[] = [];
@@ -120,10 +140,16 @@ export function buildBrandingCss(s: BrandFields): string {
   }
 
   if (s.folderSize !== BRAND_DEFAULTS.folderSize) {
-    root.push(`--td-folder-min:${FOLDER_MIN_PX[s.folderSize]}px`, `--td-folder-cols:${GRID_COLS_MOBILE[s.folderSize]}`);
+    root.push(
+      `${GRID_CSS_VARS.folderMin}:${FOLDER_MIN_PX[s.folderSize]}px`,
+      `${GRID_CSS_VARS.folderCols}:${GRID_COLS_MOBILE[s.folderSize]}`
+    );
   }
   if (s.fileSize !== BRAND_DEFAULTS.fileSize) {
-    root.push(`--td-file-min:${FILE_MIN_PX[s.fileSize]}px`, `--td-file-cols:${GRID_COLS_MOBILE[s.fileSize]}`);
+    root.push(
+      `${GRID_CSS_VARS.fileMin}:${FILE_MIN_PX[s.fileSize]}px`,
+      `${GRID_CSS_VARS.fileCols}:${GRID_COLS_MOBILE[s.fileSize]}`
+    );
   }
 
   if (s.textScale !== BRAND_DEFAULTS.textScale) {

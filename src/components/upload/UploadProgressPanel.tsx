@@ -18,7 +18,15 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
-import { retryUploadItem } from "@/lib/upload/uploadManager";
+import {
+  cancelUploadItem,
+  clearFinishedUploads,
+  pauseUploads,
+  resumeUploads,
+  retryUploadItem,
+} from "@/lib/upload/uploadManager";
+import { onTransferPanelRequest } from "@/lib/transfers/panel";
+import type { UploadItem } from "@/lib/types";
 import {
   pauseDownload,
   resumeDownload,
@@ -70,10 +78,19 @@ function CircularProgress({ value }: { value: number }) {
   );
 }
 
+const WAIT_LABEL: Record<NonNullable<UploadItem["waitReason"]>, string> = {
+  network: "upload.waitingNetwork",
+  retry: "upload.waitingRetry",
+  paused: "upload.paused",
+};
+
+/** Says why a pending upload is not running, or that it waits for its turn. */
+function waitLabel(item: UploadItem | undefined): string {
+  return item?.waitReason ? WAIT_LABEL[item.waitReason] : "upload.queued";
+}
+
 export function UploadProgressPanel() {
   const uploadQueue = useFileStore((state) => state.uploadQueue);
-  const clearQueue = useFileStore((state) => state.clearQueue);
-  const removeFromQueue = useFileStore((state) => state.removeFromQueue);
   const downloads = useTransferStore((state) => state.downloads);
   const removeDownload = useTransferStore((state) => state.removeDownload);
   const clearFinishedDownloads = useTransferStore(
@@ -88,6 +105,16 @@ export function UploadProgressPanel() {
       setIsVisible(true);
     }
   }, [uploadQueue.length, downloads.length]);
+
+  // A tap on the upload notification opens the panel.
+  useEffect(
+    () =>
+      onTransferPanelRequest(() => {
+        setIsVisible(true);
+        setIsMinimized(false);
+      }),
+    []
+  );
 
   if (!isVisible || (uploadQueue.length === 0 && downloads.length === 0)) {
     return null;
@@ -111,6 +138,9 @@ export function UploadProgressPanel() {
     (item) => item.status === "error"
   ).length;
 
+  const waitingUploads = uploadQueue.filter((item) => item.status === "pending");
+  const isUploadPaused = waitingUploads.some((item) => item.waitReason === "paused");
+  const hasOpenUploads = uploadingCount + waitingUploads.length > 0;
   const activeCount = uploadingCount + activeDownloads.length;
   const doneCount = uploadDone + downloadDone;
   const errorCount = uploadError + downloadError;
@@ -134,10 +164,11 @@ export function UploadProgressPanel() {
     : 0;
 
   const handleClose = () => {
-    const hasActive = activeCount > 0;
-    clearQueue();
+    // Closing the panel never drops an upload that is still to be sent.
+    clearFinishedUploads();
     clearFinishedDownloads();
-    if (!hasActive) setIsVisible(false);
+    if (hasOpenUploads || activeDownloads.length > 0) setIsMinimized(true);
+    else setIsVisible(false);
   };
 
   return (
@@ -163,6 +194,8 @@ export function UploadProgressPanel() {
             ) : (
               <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             )
+          ) : activeCount === 0 && isUploadPaused ? (
+            <Pause className="h-4.5 w-4.5 text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] shrink-0" />
           ) : isMinimized ? (
             <CircularProgress value={overallProgressPercent} />
           ) : (
@@ -171,6 +204,8 @@ export function UploadProgressPanel() {
           <span className="text-xs font-medium truncate pr-2">
             {activeCount > 0
               ? t("transfers.active", { count: activeCount })
+              : waitingUploads.length > 0
+                ? t(waitLabel(waitingUploads.find((item) => item.waitReason)))
               : errorCount > 0
                 ? t("transfers.failed", { count: errorCount })
                 : t("transfers.complete", { count: doneCount })}
@@ -181,6 +216,17 @@ export function UploadProgressPanel() {
           className="flex items-center gap-1"
           onClick={(e) => e.stopPropagation()}
         >
+          {hasOpenUploads && (
+            <button
+              type="button"
+              onClick={() => (isUploadPaused ? resumeUploads() : pauseUploads("user"))}
+              className="h-8 w-8 sm:h-7 sm:w-7 flex items-center justify-center text-[color:var(--c-444746)] hover:text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-C4C7C5)] dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[color:var(--c-1F2124)] rounded-full transition-colors cursor-pointer border-0 bg-transparent outline-none"
+              title={isUploadPaused ? t("upload.resumeAll") : t("upload.pauseAll")}
+              aria-label={isUploadPaused ? t("upload.resumeAll") : t("upload.pauseAll")}
+            >
+              {isUploadPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsMinimized(!isMinimized)}
@@ -403,7 +449,7 @@ export function UploadProgressPanel() {
                   )}
                   {item.status === "pending" && (
                     <span className="text-[0.625rem] text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] font-medium bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-161719)] border dark:border-white/[0.04] px-2 py-0.5 rounded-full">
-                      {t("upload.queued")}
+                      {t(waitLabel(item))}
                     </span>
                   )}
 
@@ -417,15 +463,14 @@ export function UploadProgressPanel() {
                     </button>
                   )}
 
-                  {item.status !== "uploading" && (
-                    <button
-                      onClick={() => removeFromQueue(item.id)}
-                      className="text-[color:var(--c-747775)] hover:text-[color:var(--c-1F1F1F)] dark:hover:text-white p-1 rounded cursor-pointer min-h-[28px] min-w-[28px] flex items-center justify-center"
-                      title={t("upload.remove") || "Remove"}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                  <button
+                    onClick={() => cancelUploadItem(item.id)}
+                    className="text-[color:var(--c-747775)] hover:text-[color:var(--c-1F1F1F)] dark:hover:text-white p-1 rounded cursor-pointer min-h-[28px] min-w-[28px] flex items-center justify-center"
+                    title={t(item.status === "done" || item.status === "error" ? "upload.remove" : "upload.cancel")}
+                    aria-label={t(item.status === "done" || item.status === "error" ? "upload.remove" : "upload.cancel")}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
 

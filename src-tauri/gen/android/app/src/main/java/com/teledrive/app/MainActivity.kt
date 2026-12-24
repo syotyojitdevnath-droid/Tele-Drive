@@ -1,59 +1,110 @@
 package com.teledrive.app
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.Context
-import android.content.pm.PackageManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.activity.enableEdgeToEdge
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 
 class MainActivity : TauriActivity() {
+  private var webViewHost: TransferWebViewHost? = null
+  private var appWebView: WebView? = null
+  private var isActivityResumed = false
+
+  /** False once the WebView, and with it the Telegram session, is gone. */
+  internal val hasWebView: Boolean get() = appWebView != null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    TransferRuntime.attach(this)
     super.onCreate(savedInstanceState)
-    setupNotificationChannels()
-    requestNotificationPermission()
+    TransferNotifications.ensureChannels(this)
+    TransferNotifications.clearPaused(this)
+    TransferRuntime.captureRoute(intent)
   }
 
-  private fun setupNotificationChannels() {
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    appWebView = webView
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-      val transferChannel = NotificationChannel(
-        "teledrive_transfers",
-        "Transfers & Sync",
-        NotificationManager.IMPORTANCE_LOW
-      ).apply {
-        description = "Shows upload, download, and device backup progress"
-      }
-      val alertsChannel = NotificationChannel(
-        "teledrive_alerts",
-        "TeleDrive Notifications",
-        NotificationManager.IMPORTANCE_DEFAULT
-      ).apply {
-        description = "General notifications and storage alerts"
-      }
-      notificationManager?.createNotificationChannel(transferChannel)
-      notificationManager?.createNotificationChannel(alertsChannel)
+      // The page runs in its own process. Keep that process as important as the app when hidden.
+      webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
     }
   }
 
-  private fun requestNotificationPermission() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
-      }
+  /** wry hands the WebView over through this call. It is placed in a host that can keep it awake. */
+  override fun setContentView(view: View?) {
+    if (view !is WebView) {
+      super.setContentView(view)
+      return
     }
+    val host = TransferWebViewHost(this)
+    host.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    host.setKeepVisible(TransferRuntime.keepsWebViewAwake)
+    webViewHost = host
+    super.setContentView(host)
+  }
+
+  /**
+   * Lets Android pause the page when the activity is hidden, except while a transfer needs it.
+   * `onPause` in wry pauses the WebView, so an upload needs an explicit resume afterwards.
+   */
+  internal fun applyWebViewState() {
+    val awake = TransferRuntime.keepsWebViewAwake
+    webViewHost?.setKeepVisible(awake)
+    if (isActivityResumed) return
+    val webView = appWebView ?: return
+    if (awake) webView.onResume() else webView.onPause()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    isActivityResumed = true
   }
 
   override fun onPause() {
     super.onPause()
-    // Resume timers so background tasks and long transfers continue processing
-    try {
-      android.webkit.WebView(this).resumeTimers()
-    } catch (_: Exception) {}
+    isActivityResumed = false
+    applyWebViewState()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    TransferRuntime.setForeground(true)
+    TransferNotifications.clearPaused(this)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    TransferRuntime.setForeground(false)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    TransferRuntime.captureRoute(intent)
+  }
+
+  @Deprecated("Deprecated in Java")
+  override fun onBackPressed() {
+    // Before Android 12, Back on the first screen closes the activity and with it the upload.
+    if (isTaskRoot && TransferRuntime.keepsWebViewAwake) {
+      moveTaskToBack(true)
+      return
+    }
+    @Suppress("DEPRECATION")
+    super.onBackPressed()
+  }
+
+  override fun onDestroy() {
+    // The process may end right after super.onDestroy(), so record the interruption first.
+    if (!isChangingConfigurations) {
+      appWebView = null
+      webViewHost = null
+      TransferRuntime.detach(this)
+    }
+    super.onDestroy()
   }
 }

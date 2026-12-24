@@ -25,6 +25,8 @@ import {
   RefreshCw,
   Calendar,
   HardDrive,
+  Film,
+  Play,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -36,7 +38,8 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn, normalizeFolderPath } from "@/lib/utils";
 import { TeleFile } from "@/lib/types";
-import { isBrowserImage } from "@/lib/preview/imageCache";
+import { createOpenGate, isSingleTapPreviewable, isVideoFile } from "@/lib/files/tapActions";
+import { resolveThumbState, type ThumbState } from "@/lib/files/videoThumbPolicy";
 import { useFileStore } from "@/stores/fileStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useFileActions } from "@/hooks/useFileActions";
@@ -341,6 +344,7 @@ interface FileGridCardProps {
   isBeingDragged: boolean;
   isMobile: boolean;
   thumbSrc: string | undefined;
+  thumbState: ThumbState;
   formattedSize: string;
   formattedDate: string;
   onItemClick: (e: React.MouseEvent, file: TeleFile) => void;
@@ -371,6 +375,7 @@ const FileGridCard = React.memo(function FileGridCard({
   isBeingDragged,
   isMobile,
   thumbSrc,
+  thumbState,
   formattedSize,
   formattedDate,
   onItemClick,
@@ -412,6 +417,7 @@ const FileGridCard = React.memo(function FileGridCard({
         onClick={(e) => onItemClick(e, file)}
         onDoubleClick={() => onItemDoubleClick(file)}
         onMouseDown={(e) => onPointerDown(e, file, "file-grid")}
+        data-thumb-id={file.id}
         onTouchStart={() => onTouchStartItem(file)}
         onTouchEnd={onTouchEndItem}
         onTouchMove={onTouchEndItem}
@@ -468,6 +474,14 @@ const FileGridCard = React.memo(function FileGridCard({
               className="w-full h-full object-cover"
               onError={() => onThumbError(file, thumbSrc)}
             />
+          ) : isVideoFile(file) ? (
+            thumbState === "pending" ? (
+              <div className="absolute inset-0 animate-pulse bg-slate-200/70 dark:bg-white/[0.05]" aria-hidden="true" />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 dark:from-[#16181d] dark:to-[#0b0c0f]">
+                <Film className="h-8 w-8 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+              </div>
+            )
           ) : (
             <div className="w-16 h-20 bg-[color:var(--c-surface)] dark:bg-[color:var(--c-161719)] rounded-md shadow-xs border border-slate-200/80 dark:border-white/[0.04] p-2 flex flex-col items-center justify-between pointer-events-none select-none">
               <div className="w-full space-y-1 mt-0.5 opacity-40">
@@ -485,6 +499,13 @@ const FileGridCard = React.memo(function FileGridCard({
             </div>
           )}
 
+          {isVideoFile(file) && (
+            <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/45 shadow-sm">
+                <Play className="h-4 w-4 translate-x-px fill-white text-white" />
+              </span>
+            </span>
+          )}
           {file.starred && (
             <Star className="absolute top-2 right-2 h-4 w-4 fill-amber-400 text-amber-400 drop-shadow-xs" />
           )}
@@ -1063,12 +1084,77 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   totalDisplayCountRef.current =
     viewMode === "grid" ? Math.max(folders.length, regularFiles.length) : displayFiles.length;
 
+  // Visibility tracking for thumbnails: only cards on screen (plus a small margin) request a
+  // thumbnail. One IntersectionObserver is shared by the grid. Changes are collected in refs and
+  // flushed in one state update, so fast scrolling does not restart the request queue every frame.
+  const [thumbViewIds, setThumbViewIds] = useState<ReadonlySet<string>>(() => new Set());
+  const thumbObserverRef = useRef<IntersectionObserver | null>(null);
+  const thumbPendingRef = useRef<Map<string, boolean>>(new Map());
+  const thumbFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const observedThumbNodesRef = useRef<WeakSet<Element>>(new WeakSet());
+  const flushThumbViewChanges = useCallback(() => {
+    thumbFlushTimerRef.current = null;
+    const changes = thumbPendingRef.current;
+    thumbPendingRef.current = new Map();
+    setThumbViewIds((prev) => {
+      let next: Set<string> | null = null;
+      for (const [id, visible] of changes) {
+        const has = (next ?? prev).has(id);
+        if (visible && !has) {
+          next ??= new Set(prev);
+          next.add(id);
+        } else if (!visible && has) {
+          next ??= new Set(prev);
+          next.delete(id);
+        }
+      }
+      return next ?? prev;
+    });
+  }, []);
+  // Runs after every render so newly rendered cards get observed. Already observed nodes are skipped.
+  useEffect(() => {
+    if (viewMode !== "grid" || typeof IntersectionObserver === "undefined") return;
+    if (!thumbObserverRef.current) {
+      thumbObserverRef.current = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset.thumbId;
+            if (id) thumbPendingRef.current.set(id, entry.isIntersecting);
+          }
+          if (thumbFlushTimerRef.current === null) {
+            thumbFlushTimerRef.current = setTimeout(flushThumbViewChanges, 120);
+          }
+        },
+        { rootMargin: "320px 0px" }
+      );
+    }
+    const observer = thumbObserverRef.current;
+    document.querySelectorAll<HTMLElement>("[data-thumb-id]").forEach((el) => {
+      if (!observedThumbNodesRef.current.has(el)) {
+        observedThumbNodesRef.current.add(el);
+        observer.observe(el);
+      }
+    });
+  });
+  useEffect(() => () => {
+    if (thumbFlushTimerRef.current) clearTimeout(thumbFlushTimerRef.current);
+    thumbFlushTimerRef.current = null;
+    thumbObserverRef.current?.disconnect();
+    thumbObserverRef.current = null;
+  }, []);
+
   // Lazily resolve compact thumbnails for visible Grid cards without writing
   // ephemeral local/blob URLs back into the synced Telegram Schema v3 index.
   // Batches state commits in 50ms windows to avoid N full-grid re-renders per scroll.
   useEffect(() => {
     if (viewMode !== "grid" || regularFiles.length === 0) return;
-    const visible = regularFiles.slice(0, renderLimit);
+    const rendered = regularFiles.slice(0, renderLimit);
+    // Without IntersectionObserver (very old WebViews) fall back to the rendered window.
+    const visible =
+      typeof IntersectionObserver === "undefined"
+        ? rendered
+        : rendered.filter((file) => thumbViewIds.has(file.id));
+    if (visible.length === 0) return;
     const pendingBatch = new Map<string, string>();
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -1103,7 +1189,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       if (flushTimer) clearTimeout(flushTimer);
       cancel();
     };
-  }, [viewMode, regularFiles, renderLimit]);
+  }, [viewMode, regularFiles, renderLimit, thumbViewIds]);
 
   // Breadcrumbs — only recompute when folderPath/mode change.
   // For `mode === "backups"` the link prefix is the Backups route so the
@@ -1260,6 +1346,9 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   }, []);
 
 
+  // Shared by single-tap and double-click so the same gesture never opens a preview twice.
+  const openGateRef = useRef(createOpenGate());
+
   const handleItemDoubleClick = useCallback((file: TeleFile) => {
     if (suppressClickRef.current) return;
     const isDir = file.mime === "inode/directory" || file.mime === "application/x-directory";
@@ -1287,7 +1376,8 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       } else {
         navigate(`/drive/folder${fullPath}`);
       }
-    } else {
+    } else if (openGateRef.current.tryOpen(file.id)) {
+      // Skipped when the preceding single tap already opened this file.
       toastPreview(file);
     }
   }, [clearSelection, navigate, toastPreview, mode]);
@@ -1307,10 +1397,10 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       handleItemDoubleClick(file);
       return;
     }
-    // Single click / tap on a plain image opens the fast viewer right away
+    // Single click / tap on a plain image or a video opens it right away
     // (unless the user is multi-selecting or holding a modifier key).
-    if (!isDir && selectedIds.length === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && isBrowserImage(file)) {
-      toastPreview(file);
+    if (!isDir && selectedIds.length === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && isSingleTapPreviewable(file)) {
+      if (openGateRef.current.tryOpen(file.id)) toastPreview(file);
       return;
     }
     toggleSelect(file.id);
@@ -1924,6 +2014,11 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                     rawThumbSrc && failedThumbSrcs[file.id] !== rawThumbSrc
                       ? rawThumbSrc
                       : undefined;
+                  const thumbState = resolveThumbState({
+                    url: thumbSrc,
+                    resolved: thumbUrls[file.id],
+                    loadFailed: Boolean(rawThumbSrc) && failedThumbSrcs[file.id] === rawThumbSrc,
+                  });
                   return (
                     <FileGridCard
                       key={file.id}
@@ -1934,6 +2029,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                       isBeingDragged={isBeingDragged}
                       isMobile={isMobile}
                       thumbSrc={thumbSrc}
+                      thumbState={thumbState}
                       formattedSize={formatFileSize(file.size)}
                       formattedDate={formatShortDate(file.uploadedAt, i18n.language)}
                       onItemClick={handleItemClick}

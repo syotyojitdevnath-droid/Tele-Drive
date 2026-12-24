@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState, useRef, useCallback } from "react"
 import { useTranslation } from "react-i18next";
 import {
   HardDrive,
-  CloudUpload,
+  FolderSync,
   Clock,
   Star,
   Trash2,
@@ -47,7 +47,6 @@ import {
   ensureDroppedEmptyFolders,
 } from "@/lib/upload/uploadManager";
 import { UploadProgressPanel } from "@/components/upload/UploadProgressPanel";
-import { BackupProgressOverlay } from "@/components/backup/BackupProgressOverlay";
 import { downloadFileFromTelegram } from "@/lib/telegram/downloader";
 import { downloadSelectionAsZip } from "@/lib/telegram/zipDownloader";
 import { FilePreviewModal } from "@/components/preview/FilePreviewModal";
@@ -655,9 +654,9 @@ export default function DriveLayout() {
     // direct URL still redirects to /drive/my-drive.
     // Sits at the bottom of the personal-drive group so it reads as a
     // sibling section rather than primary navigation. No dropTarget —
-    // backups are read-only, so internal drag-to-sidebar moves don't
+    // Folder Sync is not a drop target, so internal drag-to-sidebar moves don't
     // apply. The mobile bottom nav (lines below) reuses this array.
-    items.push({ label: t("nav.autoBackup", "Auto backup"), icon: CloudUpload, path: "/drive/auto-backup", badge: null, dropTarget: null });
+    items.push({ label: t("nav.folderSync", "Folder Sync"), icon: FolderSync, path: "/drive/folder-sync", badge: null, dropTarget: null });
     if (isPro) {
       items.push({ label: t("nav.backups"), icon: Shield, path: "/drive/backups", badge: backupCount, dropTarget: null });
     }
@@ -668,7 +667,7 @@ export default function DriveLayout() {
     { label: t("nav.myDrive"), icon: HardDrive, path: "/drive/my-drive" },
     { label: t("nav.starred"), icon: Star, path: "/drive/starred" },
     { label: t("nav.recent"), icon: Clock, path: "/drive/recent" },
-    { label: t("nav.autoBackup", "Auto backup"), icon: CloudUpload, path: "/drive/auto-backup" },
+    { label: t("nav.folderSync", "Folder Sync"), icon: FolderSync, path: "/drive/folder-sync" },
     { label: t("nav.settings"), icon: Settings, path: "/settings" },
   ], [t]);
 
@@ -684,7 +683,7 @@ export default function DriveLayout() {
     if (path === "/drive/recent") return t("nav.recent");
     if (path === "/drive/archived") return t("nav.archived");
     if (path === "/drive/trash") return t("nav.trash");
-    if (path.startsWith("/drive/auto-backup")) return t("nav.autoBackup", "Auto backup");
+    if (path.startsWith("/drive/folder-sync")) return t("nav.folderSync", "Folder Sync");
     if (path.startsWith("/drive/backups")) return t("nav.backups");
     if (path.startsWith("/settings")) return t("nav.settings");
     return "TeleDrive";
@@ -994,7 +993,6 @@ export default function DriveLayout() {
         onClose={closePreview}
       />
       <UploadProgressPanel />
-      <BackupProgressOverlay />
 
       {/* Keyboard Shortcuts Dialog */}
       <Dialog open={shortcutsOpen} onOpenChange={(open) => {

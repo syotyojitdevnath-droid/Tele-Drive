@@ -17,7 +17,7 @@ import {
   recordDeletedMessages,
 } from "../lib/storage/tombstones";
 import { isBackupItem } from "../lib/backup/visibility";
-import { getFileMessageIds } from "../lib/files/segmentHelpers";
+import { getFileMessageIds, getReplacedMessageIds } from "../lib/files/segmentHelpers";
 import { removeManifestEntriesByMessageIds } from "../lib/backup/manifest";
 import { logVaultState } from "../lib/runtime/bridge";
 import {
@@ -222,13 +222,20 @@ function messageIdsFor(files: TeleFile[]): number[] {
   return [...new Set(files.flatMap((f) => getFileMessageIds(f)))];
 }
 
+/** Deleting a file for good also removes its earlier versions, unless another entry still uses them. */
+function messageIdsToDelete(targets: TeleFile[], remaining: TeleFile[]): number[] {
+  const inUse = new Set(messageIdsFor(remaining));
+  const versions = [...getReplacedMessageIds(targets)].filter((id) => !inUse.has(id));
+  return [...new Set([...messageIdsFor(targets), ...versions])];
+}
+
 async function deleteRemoteResourcesForFiles(
   channelId: string,
   targets: TeleFile[],
   logContext: string
 ): Promise<void> {
   await Promise.allSettled(targets.map((f) => removeOfflineCache(f.id)));
-  const msgIds = messageIdsFor(targets);
+  const msgIds = messageIdsToDelete(targets, useFileStore.getState().files);
   if (msgIds.length === 0) return;
   await Promise.allSettled(
     msgIds.map((msgId) =>
@@ -268,14 +275,13 @@ async function applyDeletion(
   targets: TeleFile[],
   options: { eventType: string; eventPayload?: Record<string, unknown> },
 ): Promise<void> {
-  const messageIds = messageIdsFor(targets);
+  const messageIds = messageIdsToDelete(targets, remainingFiles);
   recordDeletedMessages(channelId, messageIds);
   try {
     await applyOptimistic(channelId, remainingFiles, options);
   } catch (err) {
-    const stillPresent = new Set(
-      messageIdsFor(useFileStore.getState().files),
-    );
+    const present = useFileStore.getState().files;
+    const stillPresent = new Set([...messageIdsFor(present), ...getReplacedMessageIds(present)]);
     clearDeletedMessages(
       channelId,
       messageIds.filter((id) => stillPresent.has(id)),

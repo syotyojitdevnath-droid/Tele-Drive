@@ -22,9 +22,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # --- 0. Version and tag gate: a mismatch stops every build before it starts ---
+  verify-version:
+    name: Verify version and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check version declarations and tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            node scripts/version-check.cjs "$GITHUB_REF_NAME"
+          else
+            node scripts/version-check.cjs
+          fi
+
   # ─── 1. Build Desktop Platforms (macOS, Windows, Linux) ─────────────────────
   build-desktop:
     name: Build Desktop (${{ matrix.platform }})
+    needs: [verify-version]
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
     strategy:
@@ -162,6 +181,7 @@ jobs:
   # ─── 2. Build Android APK (Parallel) ─────────────────────────────────────────
   build-android:
     name: Build Android APK
+    needs: [verify-version]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: true
@@ -221,6 +241,18 @@ jobs:
           fi
           test -d "$NDK_HOME"
 
+      - name: Restore signing key (keeps in-app updates installable)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Using the stable signing key from secrets."
+          else
+            echo "::warning::Secret ANDROID_DEBUG_KEYSTORE_BASE64 is not set. The APK is signed with a temporary key, so it cannot update an already installed copy."
+          fi
+
       - name: Install dependencies
         run: npm ci
 
@@ -257,10 +289,15 @@ jobs:
           if [ -z "$RELEASE_APK" ]; then
             RELEASE_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
           fi
-          if [ -n "$RELEASE_APK" ]; then
-            cp "$RELEASE_APK" staging/teledrive.apk
-            echo "✓ Copied $RELEASE_APK -> staging/teledrive.apk"
+          if [ -z "$RELEASE_APK" ]; then
+            echo "::error::No Android APK was generated, so nothing can be released."
+            exit 1
           fi
+          VERSION=$(node -p "require('./package.json').version")
+          cp "$RELEASE_APK" staging/teledrive.apk
+          cp "$RELEASE_APK" "staging/teledrive-v${VERSION}.apk"
+          test -s staging/teledrive.apk
+          echo "✓ Copied $RELEASE_APK -> staging/teledrive.apk and staging/teledrive-v${VERSION}.apk"
           ls -lh staging/
 
       - name: Upload Android deliverables

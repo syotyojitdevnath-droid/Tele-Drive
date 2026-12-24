@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_transfers">আপলোড ও ফোল্ডার সিঙ্ক</string>
+    <string name="channel_transfers_description">ফাইল আপলোড হওয়ার সময় অগ্রগতি দেখায়।</string>
+    <string name="channel_alerts">TeleDrive-এর বার্তা</string>
+    <string name="channel_alerts_description">আপলোড শেষ হলে বা আপনার কিছু করার থাকলে জানায়।</string>
+
+    <string name="action_pause">থামান</string>
+    <plurals name="uploads_waiting">
+        <item quantity="one">%dটি আপলোড বাকি আছে</item>
+        <item quantity="other">%dটি আপলোড বাকি আছে</item>
+    </plurals>
+    <string name="paused_time_limit">ব্যাকগ্রাউন্ড আপলোডের জন্য Android-এর আজকের সীমা শেষ। চালিয়ে যেতে TeleDrive খুলুন।</string>
+    <string name="paused_app_closed">TeleDrive বন্ধ করা হয়েছিল। খুললে যেখানে থেমেছিল সেখান থেকেই আপলোড চলবে।</string>
+    <string name="paused_by_android">Android TeleDrive-কে থামিয়ে দিয়েছে। খুললে যেখানে থেমেছিল সেখান থেকেই আপলোড চলবে।</string>
+    <string name="tap_to_continue">TeleDrive খুললে যেখানে থেমেছিল সেখান থেকেই আপলোড চলবে।</string>
+    <string name="new_files_title">সিঙ্ক করার মতো নতুন ফাইল আছে</string>
+    <string name="new_files_body">এগুলো ড্রাইভে কপি করতে TeleDrive খুলুন।</string>
+</resources>

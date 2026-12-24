@@ -15,7 +15,7 @@ TeleDrive is a local-first, cross-platform cloud drive built with **Tauri v2**, 
    - [4.3 Upload Pipeline: Checkpoints, Dedupe & Multi-Segment Splitting](#43-upload-pipeline-checkpoints-dedupe--multi-segment-splitting)
    - [4.4 Pipelined Downloads & Range Seeking](#44-pipelined-downloads--range-seeking)
    - [4.5 Security & `TDE1` Client-Side Encryption](#45-security--tde1-client-side-encryption)
-   - [4.6 Automated Folder Backups & Multi-Device Sync](#46-automated-folder-backups--multi-device-sync)
+   - [4.6 Folder Sync & Multi-Device Sync](#46-folder-sync--multi-device-sync)
    - [4.7 Grid Thumbnails & Universal In-App Previews](#47-grid-thumbnails--universal-in-app-previews)
 5. [Native Rust Command Reference (`src-tauri`)](#5-native-rust-command-reference-src-tauri)
 6. [Performance Characteristics & Mitigations](#6-performance-characteristics--mitigations)
@@ -50,7 +50,7 @@ flowchart TD
     Up["Upload Pipeline\n(uploader.ts, uploadCheckpoints.ts, dedupeCheck.ts)"]
     Down["3-Way Pipelined Downloader\n(pipelinedDownload.ts, downloader.ts)"]
     Crypto["TDE1 E2EE Engine\n(e2ee.ts)"]
-    Back["Backup & Sync\n(controller.ts, runner.ts, manifest.ts, remoteSync.ts)"]
+    Back["Folder Sync & Remote Sync\n(folderSync/runner.ts, telegramAdapter.ts, manifest.ts, remoteSync.ts)"]
     Prev["Thumbnails & Rich Extractors\n(thumbnails.ts, richPreviewExtractors.ts)"]
   end
 
@@ -148,15 +148,16 @@ sequenceDiagram
   - Unsanitized `.html`/`.htm`/`.xhtml` previews render inside `<iframe sandbox="" srcDoc={...} />` with scripts disabled.
   - Rust [`sanitize_preview_cache_filename`](../src-tauri/src/lib.rs#L1290) and `canonicalize` checks prevent path traversal into `preview_cache`.
 
-### 4.6 Automated Folder Backups & Multi-Device Sync
+### 4.6 Folder Sync & Multi-Device Sync
 
-- **Single Active Backup Mutex:** [`startBackup`](../src/lib/backup/controller.ts#L26-L55) serializes manual, scheduled, and catch-up triggers cleanly with cancellation support via `AbortController`.
-- **Journaled Backup Manifest (`v2`):** [`src/lib/backup/manifest.ts`](../src/lib/backup/manifest.ts#L15-L60) tracks per-channel snapshots (`generation`, `entries`, `garbage`) under `<app-data>/backup_manifests/`, appending incremental JSON journal lines during runs so interrupted backups never re-upload completed files.
-- **Back Up on File Change (desktop):** [`src/lib/backup/watch.ts`](../src/lib/backup/watch.ts) drives a native recursive watcher ([`backup_watch.rs`](../src-tauri/src/backup_watch.rs), `notify` crate) that coalesces events into batches. Changed paths are re-verified by content hash even when size/mtime are unchanged. Failed runs retry with backoff (1/5/15/60 min); runs that only miss a source folder are not retried, and unmonitored folders are re-attached every 5 minutes. A 6-hour rescan still runs as a safety net.
+- **Folder Sync (one-way):** [`src/lib/folderSync/`](../src/lib/folderSync/) copies new and changed files from a phone folder into a TeleDrive folder. [`localTree.ts`](../src/lib/folderSync/localTree.ts) reads the folder (a normal path on a computer, a folder from Android's picker on a phone), and [`diff.ts`](../src/lib/folderSync/diff.ts) classifies each file as new, changed, moved or missing locally. A file counts as moved only when its size and modified time match a previously synced file, and a move changes the mapping and the drive entry without uploading. Files missing locally are never deleted from TeleDrive or Telegram.
+- **Stability, queueing and triggers:** [`stability.ts`](../src/lib/folderSync/stability.ts) waits until a file's size and modified time have been unchanged for 5 s (`DEFAULT_STABILITY_WINDOW_MS`). [`engine.ts`](../src/lib/folderSync/engine.ts) runs one reconciliation pass per pair, and a job leaves the queue only after its catalog entry is confirmed. [`triggers.ts`](../src/lib/folderSync/triggers.ts) starts a run on launch, when a network returns, when the app becomes visible, every 5 minutes, and on Android as soon as a watched folder changes.
+- **Upload path:** [`telegramAdapter.ts`](../src/lib/folderSync/telegramAdapter.ts) implements the uploader for `engine.ts` by calling the existing [`uploadFileToTelegram`](../src/lib/telegram/uploader.ts) and [`commitUploadedFileToStore`](../src/lib/upload/uploadManager.ts). Each pair keeps its manifest under the key `folder-sync-<pairId>`, and `ManifestEntryV2.catalogPending` marks a message that exists in Telegram but is not yet in the catalog. Uploads pass no encryption key.
+- **Durability, retries and limits:** the pair list and queues are persisted under `teledrive-folder-sync` (storage version 1, with a `migrate` passthrough). `retryBackoffMs` waits 1 minute after the first failure, doubling up to 1 hour. A Telegram `FLOOD_WAIT` pauses the whole Folder Sync queue until the deadline; "Sync now" and "Retry failed" reset the retry times. There is no end-to-end encryption and no deletion propagation.
+- **Android background transfers:** uploads run in the WebView, where the Telegram session lives. While something is being sent, [`transferSession.ts`](../src/lib/transfers/transferSession.ts) reports to a `dataSync` foreground service (`TransferForegroundService.kt`), which keeps the page awake and shows the notification. `BackgroundJobs.kt` uses JobScheduler for reminders and folder checks. Unfinished uploads are saved by [`durableQueue.ts`](../src/lib/upload/durableQueue.ts).
+- **Journaled Backup Manifest (`v2`):** [`src/lib/backup/manifest.ts`](../src/lib/backup/manifest.ts) keeps per-channel snapshots (`generation`, `entries`) under `<app-data>/backup_manifests/`. An append-only JSON journal is replayed only when its `generation` matches the snapshot, so an interrupted run resumes from its last journal line.
 - **Telegram Rate Limits:** a `FLOOD_WAIT` that outlasts the uploader's own retries pauses the whole run until Telegram's deadline and retries the same file, instead of failing every remaining file. The UI shows the deadline with a countdown.
-- **Re-linking & Version Retention:** files already in the channel are re-linked by location + size + SHA-256 (or upload time when no hash exists), so a lost or rebuilt manifest does not duplicate the backup. Moved/renamed files whose hash matches an existing upload are moved in the catalog without re-uploading. Each file keeps its last 5 versions (`ManifestEntryV2.versions`, segment-aware for split files), listed in the file info dialog for download; older versions are swept.
-- **Delete from Disk After Backup (opt-in, desktop):** after the index save reaches Telegram, files whose manifest entry matches their current size/mtime and whose message Telegram confirms are passed to `delete_backed_up_files` ([`backup_cleanup.rs`](../src-tauri/src/backup_cleanup.rs)), which re-validates that each path is a regular file strictly inside a backup folder and unchanged before deleting it, then removes emptied subfolders (never the root).
-- **Read-Only Remote Sync:** [`src/lib/sync/remoteSync.ts`](../src/lib/sync/remoteSync.ts#L30) polls channel index revisions every `30,000 ms` (`POLL_INTERVAL_MS`) after bootstrap completion using read-only incremental fetches to avoid write conflicts between devices.
+- **Read-Only Remote Sync:** [`src/lib/sync/remoteSync.ts`](../src/lib/sync/remoteSync.ts#L31) polls channel index revisions every `DEFAULT_POLL_INTERVAL_MS` (30,000 ms by default, 10,000 ms minimum) after bootstrap completion, using read-only incremental fetches to avoid write conflicts between devices. It does not replace local state while a Folder Sync pass is active (`isFolderSyncPassActive`).
 
 ### 4.7 Grid Thumbnails & Universal In-App Previews
 
@@ -179,9 +180,10 @@ Defined in [src-tauri/src/lib.rs](../src-tauri/src/lib.rs) (desktop builds add `
 | Group | Tauri `invoke` Commands | Responsibility |
 | :--- | :--- | :--- |
 | **Session & Vault** | `save_session`, `load_session`, `clear_session`, `clear_session_only`, `save_vault_value`, `load_vault_value`, `delete_vault_value`, `quarantine_vault_value`, `log_vault_state`, `get_vault_state` | Mutex-guarded atomic JSON credential/session storage and masked diagnostic logging |
-| **Backup & Manifests** | `load_backup_manifest`, `save_backup_manifest`, `append_backup_manifest_journal`, `quarantine_backup_manifest`, `start_backup_scheduler`, `stop_backup_scheduler`, `read_dir_recursive`, `cancel_backup_walk`, `start_backup_watch`, `stop_backup_watch`, `delete_backed_up_files` | Journaled local backup state, cancellable directory walking, background interval ticks, desktop folder watching (`notify`), validated post-backup local deletion |
+| **Backup & Manifests** | `load_backup_manifest`, `save_backup_manifest`, `append_backup_manifest_journal`, `quarantine_backup_manifest`, `read_dir_recursive`, `cancel_backup_walk` | Journaled manifest state for Folder Sync, cancellable directory walking |
 | **Chunked File I/O** | `get_app_data_dir`, `read_file_chunk`, `hash_file`, `write_file_binary`, `write_file_chunk` | Unscoped chunked read/write & streaming SHA-256 hashing on blocking worker pool |
 | **Preview Cache** | `get_preview_cache_path`, `check_preview_cache`, `cleanup_preview_cache` | Extension-preserving sanitized cache paths and bounded LRU cache cleanup |
+| **Android & Uploads** | `native_bridge`, `prepare_upload_source`, `release_upload_source`, `load_upload_queue`, `save_upload_queue` | Allow-listed calls to the Kotlin plugin, reading picked files, saved upload queue |
 | **OS Integration** | `open_file_in_system_viewer`, `open_telegram_app` | Launches OS default viewers and deep-links to native Telegram clients |
 
 ---

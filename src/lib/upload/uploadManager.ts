@@ -8,6 +8,7 @@ import { useFileStore } from "../../stores/fileStore";
 import { isIndexReady } from "../telegram/indexReadiness";
 import { logEvent } from "../events";
 import { channelIdKey, getSecret, VAULT_KEY_CHANNEL_ID } from "../secure/vault";
+import { isContentUri } from "../native/androidBridge";
 import { enqueueSave } from "../storage/indexQueue";
 import {
   findFoldersByPath,
@@ -30,7 +31,15 @@ import {
   generateUploadThumbnail,
   seedThumbnailCache,
 } from "../files/thumbnails";
-import { buildUploadCheckpointKey } from "./uploadCheckpoints";
+import { buildUploadCheckpointKey, clearUploadCheckpoint } from "./uploadCheckpoints";
+import { decideAfterFailure } from "./uploadPolicy";
+import {
+  closeSource,
+  nativeThumbnail,
+  prepareSource,
+  sourceKeyOf,
+  sourcePathOf,
+} from "./uploadSource";
 import {
   cloneTelegramFileMessages,
   computeUploadSourceSha256,
@@ -100,7 +109,7 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   dmg: "application/x-apple-diskimage",
 };
 
-function getMimeFromExtension(fileName: string): string {
+export function getMimeFromExtension(fileName: string): string {
   const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
   return EXTENSION_MIME_MAP[ext] ?? "application/octet-stream";
 }
@@ -147,8 +156,14 @@ export function scheduleUploadIndexSave(channelId: string, immediate = false): v
  * Serializes the in-memory store commit across parallel uploads.
  * Prevents race conditions where concurrent uploads finish around the same millisecond
  * and overwrite each other's optimistic state array.
+ *
+ * With `save: false` the caller saves the index itself, for example once for several files.
  */
-async function commitUploadedFileToStore(channelId: string, newFile: TeleFile): Promise<TeleFile[]> {
+export async function commitUploadedFileToStore(
+  channelId: string,
+  newFile: TeleFile,
+  { save = true }: { save?: boolean } = {},
+): Promise<TeleFile[]> {
   return new Promise<TeleFile[]>((resolve, reject) => {
     uploadCommitChain = uploadCommitChain
       .catch(() => {})
@@ -182,7 +197,7 @@ async function commitUploadedFileToStore(channelId: string, newFile: TeleFile): 
           // Schedule debounced / coalesced index persistence to Telegram.
           // `enqueueSave` rejects while the index is not ready; the catch in
           // `runSave` logs it and the healing save after discovery persists it.
-          scheduleUploadIndexSave(channelId);
+          if (save) scheduleUploadIndexSave(channelId);
 
           resolve(healedFiles);
         } catch (err) {
@@ -194,9 +209,16 @@ async function commitUploadedFileToStore(channelId: string, newFile: TeleFile): 
 
 let isProcessing = false;
 let queueRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let queueRetryAt = 0;
 
+/** Runs the queue again after `delayMs`. When several waits overlap, the earliest one counts. */
 function scheduleQueueRetry(delayMs = 5000): void {
-  if (queueRetryTimer) return;
+  const at = Date.now() + delayMs;
+  if (queueRetryTimer) {
+    if (queueRetryAt <= at) return;
+    clearTimeout(queueRetryTimer);
+  }
+  queueRetryAt = at;
   queueRetryTimer = setTimeout(() => {
     queueRetryTimer = null;
     if (!useAuthStore.getState().isAuthenticated) return;
@@ -204,9 +226,176 @@ function scheduleQueueRetry(delayMs = 5000): void {
   }, delayMs);
 }
 
+// ─── Upload slots ──────────────────────────────────────────────────────────
+
+/** More parallel uploads than this trigger Telegram's FLOOD_WAIT on a single session. */
+const MAX_CONCURRENT_UPLOADS = 2;
+/** Slots taken by uploads that do not come from this queue. */
+let borrowedSlots = 0;
+
+function openSlots(queue: UploadItem[]): number {
+  const uploading = queue.filter((item) => item.status === "uploading").length;
+  const free = MAX_CONCURRENT_UPLOADS - uploading - borrowedSlots;
+  // An upload the user starts never has to wait for Folder Sync alone.
+  return uploading === 0 ? Math.max(1, free) : free;
+}
+
+/**
+ * Runs one upload that is not in the queue, such as a Folder Sync file, within the shared limit.
+ * Uploads the user started go first.
+ */
+export async function withUploadSlot<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  await new Promise<void>((resolve, reject) => {
+    let unsubscribe: (() => void) | null = null;
+    let isSettled = false;
+    const settle = (finish: () => void) => {
+      if (isSettled) return;
+      isSettled = true;
+      unsubscribe?.();
+      signal?.removeEventListener("abort", check);
+      finish();
+    };
+    const check = () => {
+      if (signal?.aborted) {
+        settle(() => reject(new DOMException("Upload stopped", "AbortError")));
+        return;
+      }
+      const { uploadQueue } = useFileStore.getState();
+      const uploading = uploadQueue.filter((item) => item.status === "uploading").length;
+      const isUserWaiting = uploadQueue.some((item) => item.status === "pending" && !item.waitReason);
+      if (isUserWaiting || uploading + borrowedSlots >= MAX_CONCURRENT_UPLOADS) return;
+      borrowedSlots++;
+      settle(resolve);
+    };
+    unsubscribe = useFileStore.subscribe(check);
+    signal?.addEventListener("abort", check);
+    check();
+  });
+  try {
+    return await run();
+  } finally {
+    borrowedSlots--;
+    void processQueue();
+  }
+}
+
+// ─── Pause, resume and cancel ──────────────────────────────────────────────
+
+/** One controller per running upload. */
+const running = new Map<string, { controller: AbortController; checkpointKey?: string }>();
+const cancelled = new Set<string>();
+/** The user's pause lasts until the user resumes. Android's pause ends when the app is opened again. */
+export type PausedBy = "user" | "system";
+let pausedBy: PausedBy | null = null;
+
+function isOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
+export function uploadsPausedBy(): PausedBy | null {
+  return pausedBy;
+}
+
+/**
+ * Stops all uploads and keeps them in the queue. Parts that Telegram already has are not sent again
+ * when the uploads resume.
+ */
+export function pauseUploads(by: PausedBy = "user"): void {
+  if (pausedBy !== "user") pausedBy = by;
+  const { uploadQueue, updateQueueItem } = useFileStore.getState();
+  for (const item of uploadQueue) {
+    if (item.status === "pending") updateQueueItem(item.id, { waitReason: "paused" });
+  }
+  for (const { controller } of running.values()) controller.abort();
+}
+
+export function resumeUploads(): void {
+  pausedBy = null;
+  const { uploadQueue, updateQueueItem } = useFileStore.getState();
+  for (const item of uploadQueue) {
+    if (item.status === "pending" && item.waitReason) {
+      updateQueueItem(item.id, { waitReason: undefined, nextAttemptAt: undefined });
+    }
+  }
+  void processQueue();
+}
+
+/** Starts uploads that were waiting for a network. Paused uploads stay paused. */
+export function resumeAfterNetworkReturns(): void {
+  const { uploadQueue, updateQueueItem } = useFileStore.getState();
+  for (const item of uploadQueue) {
+    if (item.status === "pending" && (item.waitReason === "network" || item.waitReason === "retry")) {
+      updateQueueItem(item.id, { waitReason: undefined, nextAttemptAt: undefined });
+    }
+  }
+  void processQueue();
+}
+
+/** Removes one upload for good. The file on the phone or computer is not touched. */
+export function cancelUploadItem(itemId: string): void {
+  const store = useFileStore.getState();
+  const item = store.uploadQueue.find((entry) => entry.id === itemId);
+  if (!item) return;
+  const active = running.get(itemId);
+  if (active) {
+    cancelled.add(itemId);
+    active.controller.abort();
+  } else {
+    void closeSource(sourcePathOf(item), true);
+  }
+  store.removeFromQueue(itemId);
+}
+
+/** Drops finished and failed entries from the panel. Uploads that still have to run stay. */
+export function clearFinishedUploads(): void {
+  const { uploadQueue } = useFileStore.getState();
+  for (const item of uploadQueue) {
+    if (item.status === "error") void closeSource(sourcePathOf(item), true);
+  }
+  useFileStore.setState({
+    uploadQueue: uploadQueue.filter((item) => item.status === "pending" || item.status === "uploading"),
+  });
+}
+
+/** Ends every upload, for example on logout. */
+export function cancelAllUploads(): void {
+  for (const item of useFileStore.getState().uploadQueue) cancelUploadItem(item.id);
+  useFileStore.getState().clearQueue();
+  pausedBy = null;
+}
+
+/** Decides what happens to an upload that ended without a result. */
+function settleStoppedUpload(item: UploadItem, err: unknown): "gone" | "waiting" | "failed" {
+  const { uploadQueue, updateQueueItem } = useFileStore.getState();
+  if (cancelled.delete(item.id)) return "gone";
+  const current = uploadQueue.find((entry) => entry.id === item.id);
+  if (!current) return "gone";
+  const idle = { status: "pending" as const, speed: undefined, eta: undefined, error: undefined };
+  if (pausedBy || (err as { name?: string } | null)?.name === "AbortError") {
+    updateQueueItem(item.id, { ...idle, waitReason: pausedBy ? "paused" : undefined });
+    return "waiting";
+  }
+  const action = decideAfterFailure(err, { online: isOnline(), retries: current.retries ?? 0 });
+  if (action.kind === "wait-for-network") {
+    updateQueueItem(item.id, { ...idle, waitReason: "network" });
+    return "waiting";
+  }
+  if (action.kind === "retry") {
+    updateQueueItem(item.id, {
+      ...idle,
+      waitReason: "retry",
+      nextAttemptAt: Date.now() + action.delayMs,
+      retries: (current.retries ?? 0) + 1,
+    });
+    scheduleQueueRetry(action.delayMs);
+    return "waiting";
+  }
+  return "failed";
+}
+
 /**
  * Triggers the upload queue processor.
- * Starts up to 3 concurrent uploads from 'pending' status.
+ * Starts pending uploads until the shared limit is reached.
  */
 export async function processQueue(): Promise<void> {
   // If already executing this function, do not overlap
@@ -217,8 +406,26 @@ export async function processQueue(): Promise<void> {
     const { uploadQueue, updateQueueItem, bootstrapComplete } =
       useFileStore.getState();
 
-    const pendingItems = uploadQueue.filter((item) => item.status === "pending");
+    if (pausedBy) {
+      isProcessing = false;
+      return;
+    }
+    const now = Date.now();
+    const waitingItems = uploadQueue.filter((item) => item.status === "pending");
+    const pendingItems = waitingItems.filter((item) => (item.nextAttemptAt ?? 0) <= now);
     const uploadingItems = uploadQueue.filter((item) => item.status === "uploading");
+
+    const nextRetry = Math.min(
+      ...waitingItems.filter((item) => (item.nextAttemptAt ?? 0) > now).map((item) => item.nextAttemptAt!),
+    );
+    if (Number.isFinite(nextRetry)) scheduleQueueRetry(nextRetry - now);
+
+    if (pendingItems.length > 0 && !isOnline()) {
+      // Continues when the network is back (see resumeAfterNetworkReturns).
+      for (const item of pendingItems) updateQueueItem(item.id, { waitReason: "network" });
+      isProcessing = false;
+      return;
+    }
 
     // Never start uploads onto an unknown index. Items stay `pending`; the
     // bootstrap retry loop calls processQueue() as soon as discovery is ready.
@@ -232,13 +439,11 @@ export async function processQueue(): Promise<void> {
     }).catch(() => {});
 
     // If nothing is uploading or pending, ensure any pending index save is flushed immediately!
-    if (uploadingItems.length === 0 && pendingItems.length === 0 && activeSavingChannelId) {
+    if (uploadingItems.length === 0 && waitingItems.length === 0 && activeSavingChannelId) {
       scheduleUploadIndexSave(activeSavingChannelId, true);
     }
 
-    // Concurrency limit is 2. Parallel uploads beyond 2 trigger Telegram MTProto FLOOD_WAIT on single sessions.
-    const MAX_CONCURRENT_UPLOADS = 2;
-    if (uploadingItems.length >= MAX_CONCURRENT_UPLOADS || pendingItems.length === 0) {
+    if (openSlots(uploadQueue) <= 0 || pendingItems.length === 0) {
       isProcessing = false;
       if (pendingItems.length > 0) {
         scheduleQueueRetry(3000);
@@ -275,9 +480,13 @@ export async function processQueue(): Promise<void> {
 
     const activeChannelId: string = channelId;
 
-    // Determine how many parallel uploads we can start (max 2 concurrent)
-    const openSlots = MAX_CONCURRENT_UPLOADS - uploadingItems.length;
-    const itemsToStart = pendingItems.slice(0, openSlots);
+    // A saved upload belongs to the account it was queued for. It never goes to another one.
+    const foreign = pendingItems.filter((item) => item.channelId && item.channelId !== activeChannelId);
+    for (const item of foreign) cancelUploadItem(item.id);
+
+    const itemsToStart = pendingItems
+      .filter((item) => !foreign.includes(item))
+      .slice(0, Math.max(0, openSlots(useFileStore.getState().uploadQueue)));
 
     await invoke("log_vault_state", {
       state: `PROCESS_QUEUE: Starting ${itemsToStart.length} uploads`
@@ -285,7 +494,14 @@ export async function processQueue(): Promise<void> {
 
     // Immediately set status to uploading to prevent double processing in concurrent processQueue calls
     for (const item of itemsToStart) {
-      updateQueueItem(item.id, { status: "uploading", progress: 0 });
+      updateQueueItem(item.id, {
+        status: "uploading",
+        progress: item.uploadedBytes ? item.progress : 0,
+        error: undefined,
+        waitReason: undefined,
+        nextAttemptAt: undefined,
+        channelId: activeChannelId,
+      });
     }
 
     isProcessing = false; // Allow other calls to trigger if needed
@@ -294,6 +510,10 @@ export async function processQueue(): Promise<void> {
     for (const item of itemsToStart) {
       // Run the upload task
       void (async () => {
+        const controller = new AbortController();
+        running.set(item.id, { controller });
+        const sourcePath = sourcePathOf(item);
+        let keepSource = false;
         try {
           let fileSource: string | File;
 
@@ -309,6 +529,13 @@ export async function processQueue(): Promise<void> {
           }
 
           const destinationFolder = normalizeFolderPath(item.folderPath);
+
+          // Android can report a wrong or missing size for a picked file, so ask the file itself.
+          let fileSize = item.size;
+          if (sourcePath && isContentUri(sourcePath)) {
+            fileSize = await prepareSource(sourcePath);
+            if (fileSize !== item.size) updateQueueItem(item.id, { size: fileSize });
+          }
 
           // Ensure Telegram client is connected before starting the upload
           const client = getClient();
@@ -353,10 +580,10 @@ export async function processQueue(): Promise<void> {
           const candidateFiles = useFileStore.getState().files;
           const preHash = hasUploadDuplicateSizeCandidate(
             candidateFiles,
-            item.size,
+            fileSize,
             shouldEncrypt
           )
-            ? await computeUploadSourceSha256(fileSource, item.size)
+            ? await computeUploadSourceSha256(fileSource, fileSize)
             : null;
           let message: any = null;
           let resolvedHash: string | null = preHash;
@@ -369,7 +596,7 @@ export async function processQueue(): Promise<void> {
               useFileStore.getState().files,
               destinationFolder,
               item.name,
-              item.size,
+              fileSize,
               preHash,
               shouldEncrypt
             );
@@ -409,10 +636,13 @@ export async function processQueue(): Promise<void> {
           }
 
           // Do not upload plaintext image/video thumbnails when E2EE mode is active.
-          const thumbBytes =
-            !shouldEncrypt && !clonedZeroByte && fileSource instanceof File
-              ? await generateUploadThumbnail(fileSource, item.name, mimeType).catch(() => null)
-              : null;
+          let thumbBytes: Uint8Array | null = null;
+          if (!shouldEncrypt && !clonedZeroByte) {
+            thumbBytes =
+              fileSource instanceof File
+                ? await generateUploadThumbnail(fileSource, item.name, mimeType).catch(() => null)
+                : await nativeThumbnail(fileSource, mimeType);
+          }
 
           if (!clonedZeroByte) {
             const sourceKey =
@@ -425,16 +655,17 @@ export async function processQueue(): Promise<void> {
               channelId: activeChannelId,
               folderPath: destinationFolder,
               name: item.name,
-              size: item.size,
+              size: fileSize,
               sourceKey,
             });
+            running.set(item.id, { controller, checkpointKey });
             const wantHashInUpload =
-              !preHash && item.size <= MANUAL_UPLOAD_HASH_CAP_BYTES;
+              !preHash && fileSize <= MANUAL_UPLOAD_HASH_CAP_BYTES;
 
             const uploadResult = await uploadFileToTelegram(
               activeChannelId,
               item.name,
-              item.size,
+              fileSize,
               fileSource,
               destinationFolder,
               (uploaded, total) => {
@@ -471,6 +702,8 @@ export async function processQueue(): Promise<void> {
                     speed,
                     eta,
                     error: undefined,
+                    // Bytes are moving again, so the next failure starts with a short wait.
+                    retries: 0,
                   });
                 }
               },
@@ -490,6 +723,7 @@ export async function processQueue(): Promise<void> {
                 encryptionKey,
                 encryptionSaltB64,
                 anonymizedFileName: shouldEncrypt ? `${item.id}.tde` : undefined,
+                signal: controller.signal,
               }
             );
 
@@ -510,7 +744,7 @@ export async function processQueue(): Promise<void> {
           const newFile: TeleFile = {
             id: item.id,
             name: item.name,
-            size: item.size,
+            size: fileSize,
             mime: mimeType,
             folderPath: destinationFolder,
             messageId: message.id,
@@ -565,6 +799,14 @@ export async function processQueue(): Promise<void> {
             payload: { name: item.name, size: Number(newFile.size) || 0 },
           });
         } catch (err: any) {
+          const checkpointKey = running.get(item.id)?.checkpointKey;
+          const outcome = settleStoppedUpload(item, err);
+          if (outcome === "gone") {
+            if (checkpointKey) clearUploadCheckpoint(checkpointKey);
+            return;
+          }
+          keepSource = true;
+          if (outcome === "waiting") return;
           logger.error(`Upload error for ${item.name}:`, err);
           await invoke("log_vault_state", {
             state: `UPLOAD_ERR: ${item.name} size=${item.size} err=${err?.message || JSON.stringify(err)}\nStack: ${err?.stack || "no_stack"}`
@@ -575,6 +817,9 @@ export async function processQueue(): Promise<void> {
           });
           toast.error(i18n.t("messages:upload.failed", { name: item.name, message: err.message || i18n.t("messages:common.unknownError") }));
         } finally {
+          running.delete(item.id);
+          cancelled.delete(item.id);
+          void closeSource(sourcePath, !keepSource);
           // Re-trigger processQueue to pull the next pending items
           void processQueue();
         }
@@ -612,6 +857,9 @@ export function retryUploadItem(itemId: string): boolean {
     speed: undefined,
     eta: undefined,
     uploadedBytes: 0,
+    waitReason: undefined,
+    nextAttemptAt: undefined,
+    retries: 0,
   });
   setTimeout(() => {
     void processQueue();
@@ -746,7 +994,22 @@ export function addFilesToUploadQueue(
       status: "pending",
       file: rawFile,
       folderPath: destinationFolder,
+      addedAt: Date.now(),
+      ...(pausedBy ? { waitReason: "paused" as const } : {}),
     };
+    const key = sourceKeyOf(uploadItem);
+    const isQueued = useFileStore.getState().uploadQueue.some(
+      (entry) =>
+        (entry.status === "pending" || entry.status === "uploading") &&
+        entry.name === uploadItem.name &&
+        entry.size === uploadItem.size &&
+        entry.folderPath === uploadItem.folderPath &&
+        sourceKeyOf(entry) === key,
+    );
+    if (isQueued) {
+      toast.info(i18n.t("messages:upload.alreadyQueued", { name: rawFile.name }));
+      return;
+    }
     addToQueue(uploadItem);
     addedCount++;
   });

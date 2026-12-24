@@ -36,6 +36,11 @@ export interface ManifestEntryV2 {
   previousMessageIds?: number[];
   /** Earlier uploads kept for restore, newest first (at most KEEP_VERSIONS). */
   versions?: ManifestVersion[];
+  /**
+   * Folder Sync only: the Telegram message exists but the TeleDrive catalog that lists it has not
+   * been saved yet. Cleared once the catalog save succeeds.
+   */
+  catalogPending?: boolean;
 }
 
 export interface ManifestVersion {

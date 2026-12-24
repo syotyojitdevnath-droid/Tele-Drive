@@ -429,8 +429,8 @@ export function LockScreen() {
         )}
       </div>
 
-      {/* Footer / Forgot Passcode recovery action */}
-      <div className="w-full flex items-center justify-center max-w-sm sm:max-w-md">
+      {/* Footer: Forgot Passcode recovery action and a subtle developer credit */}
+      <div className="w-full flex flex-col items-center justify-center gap-1.5 max-w-sm sm:max-w-md pb-[env(safe-area-inset-bottom)]">
         <button
           type="button"
           onClick={() => setForgotDialogOpen(true)}
@@ -438,6 +438,12 @@ export function LockScreen() {
         >
           {t("security.lockScreen.forgot", "Forgot passcode?")}
         </button>
+        <p
+          data-testid="lock-screen-developer-credit"
+          className="text-[0.625rem] font-medium tracking-wide text-slate-400/80 dark:text-slate-500 select-none pointer-events-none text-center"
+        >
+          Developed by Ovi Nath
+        </p>
       </div>
 
       {/* Forgot Passcode Recovery Modal */}

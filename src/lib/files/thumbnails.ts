@@ -1,4 +1,9 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import {
+  meanLuminance,
+  pickBestFrameIndex,
+  videoSeekCandidates,
+} from "@/lib/files/videoThumbPolicy";
 import { getClient } from "../telegram/client";
 import { canonicalChannelId } from "../telegram/peerId";
 import { finalizeDownloadFile, writeDownloadChunk } from "../storage/downloadStreamWriter";
@@ -273,50 +278,50 @@ async function renderImageBlobToThumbBytes(blob: Blob): Promise<Uint8Array | nul
   }
 }
 
+/** Waits for a seek to finish, or gives up after `timeoutMs` so a broken file cannot hang the queue. */
+function seekVideo(video: HTMLVideoElement, time: number, timeoutMs = 2500): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (Math.abs(video.currentTime - time) < 0.01 && video.readyState >= 2) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      window.clearTimeout(timer);
+      video.removeEventListener("seeked", done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    video.addEventListener("seeked", done);
+    video.currentTime = time;
+  });
+}
+
+/**
+ * Renders a representative frame from a local video blob. Samples a few points (skipping the
+ * black or fade-in opening), keeps the brightest one and returns null when every sample is black,
+ * so callers show a designed fallback instead of a black rectangle.
+ */
 async function renderVideoFileToThumbBytes(file: Blob): Promise<Uint8Array | null> {
   if (typeof document === "undefined") return null;
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
-  video.preload = "metadata";
+  video.preload = "auto";
 
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         reject(new Error("video thumb timeout"));
-      }, 3000);
-
-      const cleanup = () => window.clearTimeout(timer);
-
-      video.onloadedmetadata = () => {
-        const duration = Number.isFinite(video.duration) ? video.duration : 0;
-        const targetTime = duration > 0.2 ? Math.min(1, duration * 0.1) : 0;
-        if (targetTime > 0 && video.currentTime !== targetTime) {
-          video.currentTime = targetTime;
-        } else {
-          cleanup();
-          resolve();
-        }
-      };
-
-      video.onseeked = () => {
-        cleanup();
+      }, 6000);
+      video.onloadeddata = () => {
+        window.clearTimeout(timer);
         resolve();
       };
-
-      video.onloadeddata = () => {
-        if (video.readyState >= 2 && (!Number.isFinite(video.duration) || video.duration <= 0.2)) {
-          cleanup();
-          resolve();
-        }
-      };
-
       video.onerror = () => {
-        cleanup();
+        window.clearTimeout(timer);
         reject(new Error("video thumb decode failed"));
       };
-
       video.src = url;
     });
 
@@ -327,10 +332,26 @@ async function renderVideoFileToThumbBytes(file: Blob): Promise<Uint8Array | nul
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
-    ctx.drawImage(video, 0, 0, width, height);
-    return await canvasToJpegBytes(canvas);
+
+    const candidates = videoSeekCandidates(video.duration);
+    const lumas: number[] = [];
+    const canvases: HTMLCanvasElement[] = [];
+    for (const time of candidates) {
+      if (time > 0) await seekVideo(video, time);
+      ctx.drawImage(video, 0, 0, width, height);
+      lumas.push(meanLuminance(ctx.getImageData(0, 0, width, height).data, 8));
+      const copy = document.createElement("canvas");
+      copy.width = width;
+      copy.height = height;
+      copy.getContext("2d")?.drawImage(canvas, 0, 0);
+      canvases.push(copy);
+    }
+
+    const best = pickBestFrameIndex(lumas);
+    if (best === null) return null;
+    return await canvasToJpegBytes(canvases[best]);
   } catch {
     return null;
   } finally {
@@ -578,8 +599,8 @@ export function requestFileThumbnails(
     if (!isThumbnailEligible(file)) return false;
     const key = thumbCacheKey(file.channelId, file.messageId);
     if (thumbMemoryCache.has(key)) {
-      const existing = thumbMemoryCache.get(key);
-      if (existing) onResolved(file.id, existing);
+      // "" tells the UI the thumbnail request finished without an image (designed fallback).
+      onResolved(file.id, thumbMemoryCache.get(key) || "");
       return false;
     }
     return !inflightThumbKeys.has(key);
@@ -658,6 +679,7 @@ export function requestFileThumbnails(
             if (!msg?.media) {
               thumbMemoryCache.set(key, null);
               inflightThumbKeys.delete(key);
+              if (!cancelled) onResolved(file.id, "");
               continue;
             }
 
@@ -707,6 +729,7 @@ export function requestFileThumbnails(
                   const bytes = toUint8Array(raw);
                   if (!bytes || bytes.length === 0) {
                     thumbMemoryCache.set(key, null);
+                    if (!cancelled) onResolved(file.id, "");
                     return;
                   }
                   let thumbBytes: Uint8Array | null = null;
@@ -745,8 +768,10 @@ export function requestFileThumbnails(
                     }
                   }
                   thumbMemoryCache.set(key, null);
+                  if (!cancelled) onResolved(file.id, "");
                 } catch {
                   thumbMemoryCache.set(key, null);
+                  if (!cancelled) onResolved(file.id, "");
                 } finally {
                   inflightThumbKeys.delete(key);
                 }
@@ -754,6 +779,7 @@ export function requestFileThumbnails(
             } else {
               thumbMemoryCache.set(key, null);
               inflightThumbKeys.delete(key);
+              if (!cancelled) onResolved(file.id, "");
             }
           }
         }

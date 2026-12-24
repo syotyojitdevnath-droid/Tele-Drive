@@ -33,6 +33,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 
 export async function logoutTelegram(): Promise<void> {
   try {
+    // Loaded on demand: the transfer code depends on this folder.
+    const { stopTransfersForLogout } = await import("@/lib/transfers/wiring");
+    await stopTransfersForLogout();
+  } catch (err) {
+    logger.warn("[logout] could not stop the transfers (non-fatal):", err);
+  }
+  try {
     const client = getClient();
     if (client?.connected) {
       const result: any = await withTimeout(

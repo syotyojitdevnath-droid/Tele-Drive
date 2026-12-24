@@ -64,6 +64,7 @@ export function FileInfoDialog({
   );
 
   if (!file || !stats) return null;
+  const hasSyncedVersions = Boolean(file.replacedMessageIds?.length);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -203,7 +204,7 @@ export function FileInfoDialog({
             </div>
           )}
 
-          {!stats.isDirectory && isBackupItem(file) && !file.segments?.length && (
+          {!stats.isDirectory && (hasSyncedVersions || (isBackupItem(file) && !file.segments?.length)) && (
             <BackupVersionList
               file={file}
               formatBytes={formatBytes}

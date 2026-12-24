@@ -23,7 +23,7 @@ import {
 import { logger } from "@/lib/logger";
 import { withTelegramRetry } from "../telegram/rateLimit";
 import { useFileStore } from "../../stores/fileStore";
-import { useBackupProgressStore } from "../../stores/backupProgressStore";
+import { isFolderSyncPassActive } from "../folderSync/activity";
 import { logEvent } from "../events";
 import { isIndexReady } from "../telegram/indexReadiness";
 import { filterDeletedMessages } from "../storage/tombstones";
@@ -74,9 +74,9 @@ function canReplaceLocalState(): boolean {
   // next successful save. Uploads set the file list before their debounced
   // index save starts, so the queue state alone is not enough.
   if (store.isSyncing) return false;
-  // The backup runner writes its file list before the debounced index save
-  // starts, so also honor the run-level flag rather than only queue state.
-  if (useBackupProgressStore.getState().active) return false;
+  // A Folder Sync pass writes its file list before the index save it waits for,
+  // so honor the pass-level flag as well as the queue state.
+  if (isFolderSyncPassActive()) return false;
   if (
     store.uploadQueue.some(
       (item) => item.status === "pending" || item.status === "uploading",

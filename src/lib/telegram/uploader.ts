@@ -213,6 +213,15 @@ export interface UploadAdvancedOptions {
   encryptionSaltB64?: string | null;
   /** Optional anonymized Telegram document filename when encrypting (e.g., `<id>.tde`). */
   anonymizedFileName?: string;
+  /**
+   * Stops the upload before its next part, for a pause or a cancel. Confirmed parts stay in the
+   * checkpoint. Once Telegram has been asked to create the message, the upload runs to its end.
+   */
+  signal?: AbortSignal;
+}
+
+function uploadStopped(): DOMException {
+  return new DOMException("Upload stopped", "AbortError");
 }
 
 /**
@@ -278,6 +287,22 @@ export async function uploadFileToTelegram(
   if (fileSize <= 0) {
     throw new Error(`Cannot upload 0-byte file "${fileName}": Telegram MTProto requires at least 1 byte.`);
   }
+
+  const signal = advanced?.signal;
+  const throwIfStopped = () => {
+    if (signal?.aborted) throw uploadStopped();
+  };
+  throwIfStopped();
+  // Lets every wait end at once when the upload is stopped, even inside a long Telegram rate limit.
+  let stop: (() => void) | undefined;
+  const stopped = signal
+    ? new Promise<never>((_, reject) => {
+        stop = () => reject(uploadStopped());
+        signal.addEventListener("abort", stop, { once: true });
+      })
+    : null;
+  stopped?.catch(() => {});
+  const untilStopped = <T,>(work: Promise<T>): Promise<T> => (stopped ? Promise.race([work, stopped]) : work);
 
   await acquireWakeLock();
   try {
@@ -381,6 +406,7 @@ export async function uploadFileToTelegram(
     ) {
       if (hasher) {
         for (let off = 0; off < seg.size; off += CHUNK_SIZE) {
+          throwIfStopped();
           const end = Math.min(off + CHUNK_SIZE, seg.size);
           const buf = await readUploadChunk(
             filePathOrFile,
@@ -413,6 +439,8 @@ export async function uploadFileToTelegram(
     const segTotalParts = Math.ceil(segWireSize / CHUNK_SIZE);
     const isBigSeg = segWireSize > 10 * 1024 * 1024;
 
+    /** Saves the confirmed parts and ends the segment's bookkeeping, for an error or a stop. */
+    let closeSegment: (() => void) | null = null;
     const uploadThisSegment = async (
       allowResumeCheckpoint: boolean,
       skipHashUpdate: boolean
@@ -423,7 +451,8 @@ export async function uploadFileToTelegram(
         activeCheckpoint.segmentIndex === i &&
         activeCheckpoint.totalParts === segTotalParts &&
         activeCheckpoint.completedParts > 0 &&
-        activeCheckpoint.completedParts < segTotalParts;
+        // Equal means every part arrived and only the message is missing.
+        activeCheckpoint.completedParts <= segTotalParts;
 
       const segFileId = canResume
         ? bigInt(activeCheckpoint!.fileIdStr)
@@ -438,8 +467,10 @@ export async function uploadFileToTelegram(
       let contiguousAcked = resumeFromPart;
       for (let p = 0; p < resumeFromPart; p++) ackedParts.add(p);
 
+      let isDone = false;
       const persistProgress = () => {
-        if (!checkpointKey) return;
+        // A part that is confirmed after the upload was stopped must not bring its checkpoint back.
+        if (!checkpointKey || isDone) return;
         saveUploadCheckpoint({
           key: checkpointKey,
           segmentIndex: i,
@@ -453,18 +484,25 @@ export async function uploadFileToTelegram(
         });
       };
 
+      closeSegment = () => {
+        persistProgress();
+        isDone = true;
+      };
+
       const dispatchPart = async (partIndex: number, wireBytes: Uint8Array) => {
         while (inFlight.size >= partConcurrency && !abortedError) {
-          await Promise.race(inFlight).catch(() => {});
+          await untilStopped(Promise.race(inFlight).catch(() => {}));
         }
         if (abortedError) return;
+        throwIfStopped();
 
         const chunkLabel = `${isBigSeg ? "SaveBigFilePart" : "SaveFilePart"}(${partIndex}/${segTotalParts})`;
         let task!: Promise<void>;
         task = (async () => {
           await withTelegramRetry(
-            () =>
-              withTimeout(
+            () => {
+              throwIfStopped();
+              return withTimeout(
                 isBigSeg
                   ? client.invoke(
                       new Api.upload.SaveBigFilePart({
@@ -483,7 +521,8 @@ export async function uploadFileToTelegram(
                     ),
                 CHUNK_TIMEOUT_MS,
                 chunkLabel
-              ),
+              );
+            },
             chunkLabel,
             5,
             (e) => {
@@ -597,12 +636,10 @@ export async function uploadFileToTelegram(
       }
 
       if (inFlight.size > 0) {
-        await Promise.allSettled(inFlight);
+        await untilStopped(Promise.allSettled(inFlight));
       }
-      if (abortedError) {
-        persistProgress();
-        throw abortedError;
-      }
+      if (abortedError) throw abortedError;
+      throwIfStopped();
 
       const inputFile: Api.TypeInputFile = isBigSeg
         ? new Api.InputFileBig({
@@ -668,6 +705,7 @@ export async function uploadFileToTelegram(
       encryptor?.setBlockIndex(segStartBlockIndex);
       segResult = await uploadThisSegment(true, false);
     } catch (err: any) {
+      (closeSegment as (() => void) | null)?.();
       if (checkpointKey && activeCheckpoint && isStaleResumeError(err)) {
         clearUploadCheckpoint(checkpointKey);
         activeCheckpoint = null;
@@ -734,6 +772,7 @@ export async function uploadFileToTelegram(
       ...(encMeta ? { enc: encMeta } : {}),
     } satisfies HashedUploadResult;
   } finally {
+    if (stop) signal?.removeEventListener("abort", stop);
     await releaseWakeLock();
   }
 }

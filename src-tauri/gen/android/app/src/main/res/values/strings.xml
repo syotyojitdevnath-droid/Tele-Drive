@@ -1,4 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">"TeleDrive"</string>
     <string name="main_activity_title">"TeleDrive"</string>
+
+    <string name="channel_transfers">Uploads and Folder Sync</string>
+    <string name="channel_transfers_description">Shows progress while files are uploading.</string>
+    <string name="channel_alerts">TeleDrive messages</string>
+    <string name="channel_alerts_description">Finished uploads and anything that needs your attention.</string>
+
+    <string name="action_pause">Pause</string>
+    <plurals name="uploads_waiting">
+        <item quantity="one">%d upload is waiting</item>
+        <item quantity="other">%d uploads are waiting</item>
+    </plurals>
+    <string name="paused_time_limit">Android\'s daily limit for background uploads is used up. Open TeleDrive to continue.</string>
+    <string name="paused_app_closed">TeleDrive was closed. Open it to continue where the upload stopped.</string>
+    <string name="paused_by_android">Android paused TeleDrive. Open it to continue where the upload stopped.</string>
+    <string name="tap_to_continue">Open TeleDrive to continue where the upload stopped.</string>
+    <string name="new_files_title">New files to sync</string>
+    <string name="new_files_body">Open TeleDrive to copy them to your drive.</string>
 </resources>
