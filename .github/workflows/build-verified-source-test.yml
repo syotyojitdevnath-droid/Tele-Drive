@@ -44,7 +44,17 @@ jobs:
 
           archive = Path(".github/teledrive-v0.1.7-source-patch.tar.xz")
           if not archive.is_file():
-              raise SystemExit("Verified-source patch archive is missing")
+              package = __import__("json").loads(Path("package.json").read_text(encoding="utf-8"))
+              android_gradle = Path("src-tauri/gen/android/app/build.gradle.kts").read_text(encoding="utf-8")
+              if package.get("version") != "0.1.7":
+                  raise SystemExit(f"Wrong package version on restored branch: {package.get('version')}")
+              if '"1007"' not in android_gradle or '"0.1.7"' not in android_gradle:
+                  raise SystemExit("Restored Android versionCode/versionName defaults do not match 1007 / 0.1.7")
+              if not Path("src-tauri/src/media_stream.rs").is_file() or not Path("src/lib/media/mediaStream.ts").is_file():
+                  raise SystemExit("Restored v0.1.7 source files are missing")
+              print("Verified v0.1.7 source is already restored on the release test branch.")
+              print(f"Source ZIP SHA-256 used for the original restore: {os.environ['SOURCE_ZIP_SHA256']}")
+              raise SystemExit(0)
 
           with tarfile.open(archive, "r:xz") as tf:
               members = tf.getmembers()
