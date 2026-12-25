@@ -27,6 +27,10 @@ import { isFolderSyncPassActive } from "../folderSync/activity";
 import { logEvent } from "../events";
 import { isIndexReady } from "../telegram/indexReadiness";
 import { filterDeletedMessages } from "../storage/tombstones";
+import { readPendingMarker } from "../storage/pendingIndex";
+import { fileSnapshotKey, mergeRemotePreservingUnindexedTail } from "../storage/snapshotUnion";
+import { readIndexedKeys, rememberIndexedKeys } from "../storage/indexedKeys";
+import { omitPendingIndexFiles } from "../storage/indexQueue";
 
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 export const MIN_POLL_INTERVAL_MS = 10_000;
@@ -85,7 +89,8 @@ function canReplaceLocalState(): boolean {
     return false;
   }
   const queueState = store.indexQueueState;
-  return queueState === "idle" || queueState === "syncing-remote";
+  if (queueState !== "idle" && queueState !== "syncing-remote") return false;
+  return true;
 }
 
 async function reloadAuthoritativeSnapshot(
@@ -106,9 +111,26 @@ async function reloadAuthoritativeSnapshot(
   // A local action may have landed while the snapshot was loading. The
   // expected-array guard makes that action win instead of being clobbered
   // by the older remote read.
+  const remote = filterDeletedMessages(channelId, outcome.files);
+  const local = useFileStore.getState().files;
+  const marker = readPendingMarker(channelId);
+  const prior = readIndexedKeys(channelId);
+  const next = marker
+    ? mergeRemotePreservingUnindexedTail(remote, local, { previouslyIndexedKeys: prior })
+    : remote;
+  rememberIndexedKeys(channelId, remote);
+  if (marker) {
+    const nextKeys = new Set(next.map(fileSnapshotKey));
+    const dropped: string[] = [];
+    for (const file of local) {
+      const key = fileSnapshotKey(file);
+      if (!nextKeys.has(key)) dropped.push(key);
+    }
+    if (dropped.length > 0) omitPendingIndexFiles(channelId, dropped);
+  }
   await useFileStore
     .getState()
-    .setRemoteSnapshot(filterDeletedMessages(channelId, outcome.files), filesBefore);
+    .setRemoteSnapshot(next, filesBefore);
   return useFileStore.getState().files !== filesBefore;
 }
 

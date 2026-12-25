@@ -2,6 +2,18 @@
 
 All notable changes to TeleDrive, newest first. Entries under **Unreleased** are not yet in a tagged release.
 
+## 0.1.8 — 25 December 2026
+
+### Fixed
+- **Confirmed uploads stay in the catalog.** The index save no longer waits 1.5s while items are still marked uploading. Each confirmed file is enqueued immediately, the local cache is flushed first, and a shorter snapshot cannot drop message ids that are still in the live store. Remote sync will not replace the folder while a pending index marker exists. Selected, in progress, confirmed and failed counts are shown separately.
+- **Image grids load past the first 72.** The file list is the scroller again (`main` no longer steals the scroll). A sentinel loads the next 72 as it nears the viewport, and a Load more button is there if that fails. Already loaded rows stay mounted.
+- **Large folders paint a skeleton first.** The catalog is derived on the next frame so opening a big folder does not sit on an empty surface while the list is built. Only the first window of cards is mounted.
+- **File totals and image totals mean different sets.** The grid says “All files (shown of total)”. The viewer says “n / total images” and uses the full image sequence in the current sort, not the first page. 727 files with 718 browser images and 9 other files stays 727 and 718.
+- **A stuck upload releases its slot.** No byte progress for 5 minutes aborts that worker so later files can start. A queue wake-up that arrives while the processor is busy is run again instead of being dropped. Connecting to Telegram gives up after 30 seconds.
+
+### Changed
+- Version 0.1.8 in all 12 version declarations. Android versionCode fallback is 1008.
+
 ## Unreleased — target 0.1.7
 
 ### Fixed (24 December 2026)

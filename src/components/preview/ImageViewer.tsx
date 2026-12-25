@@ -14,6 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Loader2, RotateCw, X, ZoomIn, ZoomOut, ImageOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useFileStore } from "@/stores/fileStore";
+import { useUIStore } from "@/stores/uiStore";
+import { imageSequence } from "@/lib/files/folderCounts";
 import type { TeleFile } from "@/lib/types";
 import { downloadFileToBuffer } from "@/lib/telegram/downloader";
 import { getCachedThumbnailUrl } from "@/lib/files/thumbnails";
@@ -21,7 +23,6 @@ import { isCachedOffline, readOfflineCache } from "@/lib/storage/offlineStorage"
 import {
   getCachedImageUrl,
   imageBlobMime,
-  isBrowserImage,
   isCachedImageUrl,
   pinImageUrl,
   prefetchImage,
@@ -51,6 +52,7 @@ const glassBtn =
 export default function ImageViewer({ file, onClose, onFileUpdate }: Props) {
   const { t } = useTranslation("preview");
   const allFiles = useFileStore((s) => s.files);
+  const sortBy = useUIStore((s) => s.sortBy);
 
   const [url, setUrl] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -80,16 +82,13 @@ export default function ImageViewer({ file, onClose, onFileUpdate }: Props) {
   // ── Siblings (same folder, same images) ───────────────────────────────────
   const siblings = useMemo(
     () =>
-      allFiles
-        .filter(
-          (f) =>
-            f.folderPath === file.folderPath &&
-            !!f.trashed === !!file.trashed &&
-            !!f.archived === !!file.archived &&
-            isBrowserImage(f)
-        )
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })),
-    [allFiles, file.folderPath, file.trashed, file.archived]
+      imageSequence(
+        allFiles,
+        file.folderPath,
+        { trashed: !!file.trashed, archived: !!file.archived },
+        sortBy,
+      ),
+    [allFiles, file.folderPath, file.trashed, file.archived, sortBy],
   );
   const index = siblings.findIndex((f) => f.id === file.id);
   const count = siblings.length;
@@ -446,7 +445,7 @@ export default function ImageViewer({ file, onClose, onFileUpdate }: Props) {
           <div className="truncate text-sm font-medium">{file.name}</div>
           {count > 1 && index >= 0 && (
             <div className="text-[0.6875rem] text-white/60 font-mono">
-              {index + 1} / {count}
+              {index + 1} / {count} {t("viewer.images", { defaultValue: "images" })}
             </div>
           )}
         </div>

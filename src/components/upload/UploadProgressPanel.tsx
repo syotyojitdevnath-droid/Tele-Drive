@@ -202,10 +202,16 @@ export function UploadProgressPanel() {
             <Loader2 className="h-4.5 w-4.5 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-A8C7FA)] animate-spin shrink-0" />
           )}
           <span className="text-xs font-medium truncate pr-2">
-            {activeCount > 0
+            {uploadQueue.length > 0
+              ? t("upload.batchSummary", {
+                  defaultValue: "{{done}} confirmed · {{active}} in progress · {{failed}} failed / {{selected}} selected",
+                  done: uploadDone,
+                  active: uploadingCount + waitingUploads.length,
+                  failed: uploadError,
+                  selected: uploadQueue.length,
+                })
+              : activeCount > 0
               ? t("transfers.active", { count: activeCount })
-              : waitingUploads.length > 0
-                ? t(waitLabel(waitingUploads.find((item) => item.waitReason)))
               : errorCount > 0
                 ? t("transfers.failed", { count: errorCount })
                 : t("transfers.complete", { count: doneCount })}

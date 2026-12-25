@@ -15,6 +15,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { useFileStore } from "../../stores/fileStore";
 import { useEncryptionStore } from "../secure/e2ee";
 import { getIndexQueue } from "../storage/indexQueue";
+import { rememberIndexedKeys } from "../storage/indexedKeys";
 import { isIndexReady } from "./indexReadiness";
 import { TeleFile } from "../types";
 import { invoke } from "@tauri-apps/api/core";
@@ -174,6 +175,7 @@ async function bootstrapTeleDriveInner(
   }
 
   let files = filterDeletedMessages(channelId, resolution.files);
+  rememberIndexedKeys(channelId, filterDeletedMessages(channelId, outcome.files));
   try {
     const { syncOfflineStatusWithDisk } = await import("../storage/offlineStorage");
     files = await syncOfflineStatusWithDisk(files);

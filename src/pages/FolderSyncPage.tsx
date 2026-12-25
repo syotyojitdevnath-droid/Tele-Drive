@@ -2,11 +2,12 @@ import { Link } from "react-router-dom";
 import { FolderOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import FolderSyncPanel from "@/components/folderSync/FolderSyncPanel";
+import { FOLDER_SYNC_SCROLL_CLASS } from "@/lib/files/browserLayout";
 
 export default function FolderSyncPage() {
   const { t } = useTranslation("folderSync");
   return (
-    <div className="h-full overflow-y-auto">
+    <div className={FOLDER_SYNC_SCROLL_CLASS}>
       <div className="mx-auto w-full max-w-3xl px-4 py-5 pb-28 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">

@@ -21,6 +21,8 @@ import {
   isHashedUploadResult,
   uploadFileToTelegram,
 } from "../telegram/uploader";
+import { isUploadStalled } from "./uploadStall";
+import { appendMissing, mergeIndexSnapshots } from "../storage/snapshotUnion";
 import { TeleFile, UploadItem } from "../types";
 import { normalizeFolderPath } from "../utils";
 import {
@@ -119,37 +121,40 @@ let indexSaveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let activeSavingChannelId: string | null = null;
 
 /**
- * Coalesces/debounces index saves to Telegram during active uploads.
- * If 100 files are uploading, we don't spam Telegram with 100 individual index saves.
- * Instead, we debounce saves while uploads are actively churning, and guarantee
- * a final immediate flush when the queue completes.
+ * Persists the latest confirmed catalog. IndexQueue already coalesces
+ * overlapping snapshots into one Telegram write, so this must not wait.
+ * The old 1500ms debounce ran while every item was still `uploading`, so a
+ * batch that never paused never enqueued — reopening the folder then showed
+ * only the last snapshot that had a quiet gap.
  */
-export function scheduleUploadIndexSave(channelId: string, immediate = false): void {
+export function scheduleUploadIndexSave(
+  channelId: string,
+  _immediate = false,
+  files?: TeleFile[],
+): void {
   activeSavingChannelId = channelId;
   if (indexSaveDebounceTimer) {
     clearTimeout(indexSaveDebounceTimer);
     indexSaveDebounceTimer = null;
   }
 
-  const runSave = () => {
-    indexSaveDebounceTimer = null;
-    const targetChannel = activeSavingChannelId || channelId;
-    const currentFiles = useFileStore.getState().files;
-    if (targetChannel && currentFiles.length > 0) {
-      void enqueueSave(targetChannel, currentFiles).catch((err) => {
-        logger.warn("[uploadManager] Coalesced index save error:", err);
-      });
-    }
-  };
+  const targetChannel = activeSavingChannelId || channelId;
+  const requested = files && files.length > 0 ? files : useFileStore.getState().files;
+  // If this call is holding a short snapshot, keep confirmed files that are
+  // still in the live store. A real delete updates the store first, so those
+  // ids are not put back.
+  const currentFiles = mergeIndexSnapshots(requested, useFileStore.getState().files, null);
+  if (!targetChannel || currentFiles.length === 0) return;
 
-  const { uploadQueue } = useFileStore.getState();
-  const hasMoreUploads = uploadQueue.some((i) => i.status === "uploading" || i.status === "pending");
-
-  if (immediate || !hasMoreUploads) {
-    runSave();
-  } else {
-    indexSaveDebounceTimer = setTimeout(runSave, 1500);
+  const queueState = useFileStore.getState().indexQueueState;
+  if (queueState === "idle" || queueState === "syncing-remote") {
+    useFileStore.getState().setIndexQueueState("saving");
   }
+  // Local cache first, so a kill before Telegram answers can still restore.
+  useFileStore.getState().flushFileCacheNow();
+  void enqueueSave(targetChannel, currentFiles).catch((err) => {
+    logger.warn("[uploadManager] Coalesced index save error:", err);
+  });
 }
 
 /**
@@ -175,7 +180,10 @@ export async function commitUploadedFileToStore(
           let existingFiles = useFileStore.getState().files;
           if (existingFiles.length === 0 && isIndexReady()) {
             try {
-              existingFiles = await loadIndex(channelId);
+              const loaded = await loadIndex(channelId);
+              // A commit that landed during the await must not be replaced
+              // by the older remote list.
+              existingFiles = appendMissing(loaded, useFileStore.getState().files);
             } catch (err) {
               logger.warn("[uploadManager] Direct loadIndex fallback error:", err);
             }
@@ -197,7 +205,7 @@ export async function commitUploadedFileToStore(
           // Schedule debounced / coalesced index persistence to Telegram.
           // `enqueueSave` rejects while the index is not ready; the catch in
           // `runSave` logs it and the healing save after discovery persists it.
-          if (save) scheduleUploadIndexSave(channelId);
+          if (save) scheduleUploadIndexSave(channelId, true, healedFiles);
 
           resolve(healedFiles);
         } catch (err) {
@@ -208,6 +216,8 @@ export async function commitUploadedFileToStore(
 }
 
 let isProcessing = false;
+/** Set when processQueue is asked to run while a pass is already in flight. */
+let processAgain = false;
 let queueRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let queueRetryAt = 0;
 
@@ -282,7 +292,7 @@ export async function withUploadSlot<T>(run: () => Promise<T>, signal?: AbortSig
 // ─── Pause, resume and cancel ──────────────────────────────────────────────
 
 /** One controller per running upload. */
-const running = new Map<string, { controller: AbortController; checkpointKey?: string }>();
+const running = new Map<string, { controller: AbortController; checkpointKey?: string; lastProgressAt: number }>();
 const cancelled = new Set<string>();
 /** The user's pause lasts until the user resumes. Android's pause ends when the app is opened again. */
 export type PausedBy = "user" | "system";
@@ -398,9 +408,13 @@ function settleStoppedUpload(item: UploadItem, err: unknown): "gone" | "waiting"
  * Starts pending uploads until the shared limit is reached.
  */
 export async function processQueue(): Promise<void> {
-  // If already executing this function, do not overlap
-  if (isProcessing) return;
+  // A wake-up that arrives while we are awaiting the vault must not be dropped.
+  if (isProcessing) {
+    processAgain = true;
+    return;
+  }
   isProcessing = true;
+  processAgain = false;
 
   try {
     const { uploadQueue, updateQueueItem, bootstrapComplete } =
@@ -414,6 +428,15 @@ export async function processQueue(): Promise<void> {
     const waitingItems = uploadQueue.filter((item) => item.status === "pending");
     const pendingItems = waitingItems.filter((item) => (item.nextAttemptAt ?? 0) <= now);
     const uploadingItems = uploadQueue.filter((item) => item.status === "uploading");
+
+    // A hung worker must not hold a slot forever. Aborting returns the item
+    // to pending (see settleStoppedUpload) so the next file can start.
+    for (const item of uploadingItems) {
+      const meta = running.get(item.id);
+      if (!meta || !isUploadStalled(meta.lastProgressAt, now)) continue;
+      meta.lastProgressAt = now;
+      meta.controller.abort();
+    }
 
     const nextRetry = Math.min(
       ...waitingItems.filter((item) => (item.nextAttemptAt ?? 0) > now).map((item) => item.nextAttemptAt!),
@@ -511,7 +534,7 @@ export async function processQueue(): Promise<void> {
       // Run the upload task
       void (async () => {
         const controller = new AbortController();
-        running.set(item.id, { controller });
+        running.set(item.id, { controller, lastProgressAt: Date.now() });
         const sourcePath = sourcePathOf(item);
         let keepSource = false;
         try {
@@ -543,7 +566,25 @@ export async function processQueue(): Promise<void> {
             await invoke("log_vault_state", {
               state: `UPLOAD_RECONNECT: Client disconnected for item "${item.name}". Reconnecting...`
             }).catch(() => {});
-            await client.connect();
+            let connectTimer: ReturnType<typeof setTimeout> | undefined;
+            try {
+              await Promise.race([
+                client.connect(),
+                new Promise<never>((_, reject) => {
+                  connectTimer = setTimeout(
+                    () => reject(new Error("Telegram connect timed out")),
+                    30_000,
+                  );
+                  controller.signal.addEventListener(
+                    "abort",
+                    () => reject(new DOMException("Upload stopped", "AbortError")),
+                    { once: true },
+                  );
+                }),
+              ]);
+            } finally {
+              if (connectTimer) clearTimeout(connectTimer);
+            }
           }
 
           // --- Phase 1: Upload file bytes to Telegram ---
@@ -658,7 +699,7 @@ export async function processQueue(): Promise<void> {
               size: fileSize,
               sourceKey,
             });
-            running.set(item.id, { controller, checkpointKey });
+            running.set(item.id, { controller, checkpointKey, lastProgressAt: Date.now() });
             const wantHashInUpload =
               !preHash && fileSize <= MANUAL_UPLOAD_HASH_CAP_BYTES;
 
@@ -695,6 +736,8 @@ export async function processQueue(): Promise<void> {
                 // Throttle state dispatch
                 if (now - lastDispatchAt >= PROGRESS_THROTTLE_MS || uploaded >= total) {
                   lastDispatchAt = now;
+                  const meta = running.get(item.id);
+                  if (meta) meta.lastProgressAt = now;
                   const pct = Math.round((uploaded / total) * 100);
                   updateQueueItem(item.id, {
                     progress: Math.min(pct, 95),
@@ -827,10 +870,14 @@ export async function processQueue(): Promise<void> {
     }
   } catch (error) {
     logger.error("Failed inside processQueue:", error);
-    isProcessing = false;
   } finally {
-    // Safety net: always release the lock even if we missed a path
     isProcessing = false;
+    if (processAgain) {
+      processAgain = false;
+      queueMicrotask(() => {
+        void processQueue();
+      });
+    }
   }
 }
 

@@ -39,6 +39,21 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn, normalizeFolderPath } from "@/lib/utils";
 import { TeleFile } from "@/lib/types";
 import { createOpenGate, isSingleTapPreviewable, isVideoFile } from "@/lib/files/tapActions";
+import { summarizeFileList } from "@/lib/files/folderCounts";
+import {
+  FILE_CARD_MIN_PX,
+  FILE_GRID_GAP_PX,
+  FOLDER_CARD_MIN_PX,
+  FOLDER_GRID_GAP_PX,
+  fileCardHeight,
+  folderCardHeight,
+  gridColumnCount,
+  readGridBox,
+  readListBox,
+  trackCount,
+  virtualRange,
+} from "@/lib/files/virtualWindow";
+import { BROWSER_ROOT_CLASS, BROWSER_SCROLL_PAD } from "@/lib/files/browserLayout";
 import { resolveThumbState, type ThumbState } from "@/lib/files/videoThumbPolicy";
 import { useFileStore } from "@/stores/fileStore";
 import { useUIStore } from "@/stores/uiStore";
@@ -799,59 +814,138 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   const [thumbRetry, setThumbRetry] = useState(0);
   const [failedThumbSrcs, setFailedThumbSrcs] = useState<Record<string, string>>({});
 
-  // Progressive render limit for memory & DOM performance on large directories.
-  // 72 initial items cleanly fills all responsive grid column variants (2, 3, 4, 6, 8)
-  // without ragged rows, while keeping cold DOM mounts ultra-fast.
-  const INITIAL_RENDER_LIMIT = 72;
-  const SCROLL_BATCH_SIZE = 72;
-  const SCROLL_TRIGGER_LOOKAHEAD_PX = 650;
-  const [renderLimit, setRenderLimit] = useState(INITIAL_RENDER_LIMIT);
-  const renderLimitRef = useRef(INITIAL_RENDER_LIMIT);
-  renderLimitRef.current = renderLimit;
-  const isExpandingBatchRef = useRef(false);
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const totalDisplayCountRef = useRef(0);
+  // First paint is the shell + skeleton. The folder catalog is derived on the
+  // next frame so a large folder cannot sit on a blank screen while sorting.
+  const [listingReady, setListingReady] = useState(false);
+  useEffect(() => {
+    setListingReady(false);
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setListingReady(true));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second) cancelAnimationFrame(second);
+    };
+  }, [folderPath, mode]);
 
-  // Restore scroll position for current folder/mode
+  // Progressive render limit for memory & DOM performance on large directories.
+  // The scroll box is the element that actually moves. <main> stays fixed so
+  // this window, not a growing page of 72, decides which cards exist.
+  const [viewport, setViewport] = useState(() => ({
+    scrollTop: 0,
+    width: 0,
+    height: 640,
+    fileCols: 2,
+    folderCols: 2,
+    fileRow: 152,
+    fileGap: FILE_GRID_GAP_PX,
+    fileOffset: 0,
+    folderRow: 44,
+    folderGap: FOLDER_GRID_GAP_PX,
+    folderOffset: 0,
+    listRow: 56,
+    listOffset: 0,
+  }));
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const filesGridRef = useRef<HTMLDivElement | null>(null);
+  const foldersGridRef = useRef<HTMLDivElement | null>(null);
+  const listBodyRef = useRef<HTMLTableSectionElement | null>(null);
+  const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+
+  const measureViewport = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const width = el.clientWidth;
+    const filesBox = readGridBox(
+      filesGridRef.current,
+      el,
+      fileCardHeight(width),
+      FILE_GRID_GAP_PX,
+    );
+    const foldersBox = readGridBox(
+      foldersGridRef.current,
+      el,
+      folderCardHeight(width),
+      FOLDER_GRID_GAP_PX,
+    );
+    const listBox = readListBox(listBodyRef.current, el, 56);
+    const next = {
+      scrollTop: el.scrollTop,
+      width,
+      height: el.clientHeight || 640,
+      fileCols: trackCount(filesGridRef.current) || gridColumnCount(width, FILE_CARD_MIN_PX, FILE_GRID_GAP_PX),
+      folderCols: trackCount(foldersGridRef.current) || gridColumnCount(width, FOLDER_CARD_MIN_PX, FOLDER_GRID_GAP_PX),
+      fileRow: filesBox.rowHeight,
+      fileGap: filesBox.gap,
+      fileOffset: filesBox.offsetTop,
+      folderRow: foldersBox.rowHeight,
+      folderGap: foldersBox.gap,
+      folderOffset: foldersBox.offsetTop,
+      listRow: listBox.rowHeight,
+      listOffset: listBox.offsetTop,
+    };
+    setViewport((prev) => {
+      const fileStride = Math.max(1, prev.fileRow + prev.fileGap);
+      const nextStride = Math.max(1, next.fileRow + next.fileGap);
+      const listStride = Math.max(1, prev.listRow);
+      const nextListStride = Math.max(1, next.listRow);
+      const rowChanged =
+        Math.floor(prev.scrollTop / fileStride) !== Math.floor(next.scrollTop / nextStride) ||
+        Math.floor(prev.scrollTop / listStride) !== Math.floor(next.scrollTop / nextListStride);
+      const metricsChanged =
+        prev.width !== next.width ||
+        prev.height !== next.height ||
+        prev.fileCols !== next.fileCols ||
+        prev.folderCols !== next.folderCols ||
+        Math.abs(prev.fileRow - next.fileRow) > 0.5 ||
+        Math.abs(prev.fileGap - next.fileGap) > 0.5 ||
+        Math.abs(prev.fileOffset - next.fileOffset) > 0.5 ||
+        Math.abs(prev.folderRow - next.folderRow) > 0.5 ||
+        Math.abs(prev.folderGap - next.folderGap) > 0.5 ||
+        Math.abs(prev.folderOffset - next.folderOffset) > 0.5 ||
+        Math.abs(prev.listRow - next.listRow) > 0.5 ||
+        Math.abs(prev.listOffset - next.listOffset) > 0.5;
+      if (!rowChanged && !metricsChanged) return prev;
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     if (scrollContainerRef.current) {
       const saved = sessionStorage.getItem(`teledrive_scroll_${mode}_${folderPath}`);
-      if (saved) {
-        scrollContainerRef.current.scrollTop = Number(saved);
-      }
+      if (saved) scrollContainerRef.current.scrollTop = Number(saved);
     }
-  }, [folderPath, mode]);
+    measureViewport();
+  }, [folderPath, mode, measureViewport]);
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measureViewport());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measureViewport, viewMode, listingReady]);
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const target = e.currentTarget;
-    const scrollTop = target.scrollTop;
-    // 650px lookahead buffer ensures smooth scrolling without ever showing empty space or bottom hitch
-    if (
-      !isExpandingBatchRef.current &&
-      renderLimitRef.current < totalDisplayCountRef.current &&
-      target.scrollTop + target.clientHeight >= target.scrollHeight - SCROLL_TRIGGER_LOOKAHEAD_PX
-    ) {
-      isExpandingBatchRef.current = true;
-      setRenderLimit((prev) => Math.min(prev + SCROLL_BATCH_SIZE, totalDisplayCountRef.current));
-      requestAnimationFrame(() => {
-        isExpandingBatchRef.current = false;
+    const scrollTop = e.currentTarget.scrollTop;
+    if (scrollRafRef.current == null) {
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        measureViewport();
       });
     }
-    if (scrollSaveTimerRef.current) {
-      clearTimeout(scrollSaveTimerRef.current);
-    }
+    if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
     scrollSaveTimerRef.current = setTimeout(() => {
       sessionStorage.setItem(`teledrive_scroll_${mode}_${folderPath}`, String(scrollTop));
     }, 120);
-  }, [mode, folderPath]);
+  }, [mode, folderPath, measureViewport]);
 
-  // Clean up scroll save timer on unmount
   useEffect(() => {
     return () => {
-      if (scrollSaveTimerRef.current) {
-        clearTimeout(scrollSaveTimerRef.current);
-      }
+      if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
+      if (scrollRafRef.current != null) cancelAnimationFrame(scrollRafRef.current);
     };
   }, []);
 
@@ -884,25 +978,14 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
     [mode, sortBy],
   );
 
-  useEffect(() => {
-    setRenderLimit(INITIAL_RENDER_LIMIT);
-    renderLimitRef.current = INITIAL_RENDER_LIMIT;
-    isExpandingBatchRef.current = false;
-  }, [folderPath, mode, filterType, searchQuery, activeSortBy]);
-
-  const activeFiles = useMemo(
-    () =>
-      files
-        .filter((file) => !file.trashed && !file.archived)
-        // Backup items (files AND their reconstructed parent folder entries)
-        // live under `/TeleDrive Backups/<device>/...`. Hide them from every
-        // mode EXCEPT the dedicated `backups` view — keeps My Drive /
-        // Recent / Starred / Archived / Search free of backup noise even
-        // if the user stars or otherwise interacts with a backup entry.
-        // See src/lib/backup/visibility.ts for the predicate.
-        .filter((file) => mode === "backups" || !isBackupItem(file)),
-    [files, mode],
-  );
+  const activeFiles = useMemo(() => {
+    if (!listingReady) return [] as TeleFile[];
+    return files
+      .filter((file) => !file.trashed && !file.archived)
+      // Backup items live under `/TeleDrive Backups/...` and stay hidden
+      // outside the dedicated backups view.
+      .filter((file) => mode === "backups" || !isBackupItem(file));
+  }, [files, mode, listingReady]);
 
   /**
    * Render-layer dedup. Even though `metadataStore.healAndSave` collapses
@@ -1103,8 +1186,73 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   }, [dedupedActiveFiles, activeSortBy, filterType, dateRangeFilter, sizeRangeFilter, indexedFiles, mode, searchQuery]);
 
   // Keep total display count ref fresh for the bounded scroll handler
-  totalDisplayCountRef.current =
-    viewMode === "grid" ? Math.max(folders.length, regularFiles.length) : displayFiles.length;
+  const visibleSummary = useMemo(() => summarizeFileList(regularFiles), [regularFiles]);
+  const fileColumns = viewport.fileCols;
+  const folderColumns = viewport.folderCols;
+  const folderWindow = useMemo(
+    () =>
+      virtualRange({
+        itemCount: folders.length,
+        columns: folderColumns,
+        rowHeight: viewport.folderRow,
+        gap: viewport.folderGap,
+        scrollTop: viewport.scrollTop,
+        viewportHeight: viewport.height,
+        offsetTop: viewport.folderOffset,
+      }),
+    [folders.length, folderColumns, viewport],
+  );
+  const fileWindow = useMemo(
+    () =>
+      virtualRange({
+        itemCount: regularFiles.length,
+        columns: fileColumns,
+        rowHeight: viewport.fileRow,
+        gap: viewport.fileGap,
+        scrollTop: viewport.scrollTop,
+        viewportHeight: viewport.height,
+        offsetTop: viewport.fileOffset,
+      }),
+    [regularFiles.length, fileColumns, viewport],
+  );
+  const listWindow = useMemo(
+    () =>
+      virtualRange({
+        itemCount: displayFiles.length,
+        columns: 1,
+        rowHeight: viewport.listRow,
+        gap: 0,
+        scrollTop: viewport.scrollTop,
+        viewportHeight: viewport.height,
+        offsetTop: viewport.listOffset,
+      }),
+    [displayFiles.length, viewport],
+  );
+  const visibleRegularFiles = regularFiles.slice(fileWindow.start, fileWindow.end);
+  const visibleFolders = folders.slice(folderWindow.start, folderWindow.end);
+  const visibleListFiles = displayFiles.slice(listWindow.start, listWindow.end);
+  useEffect(() => {
+    measureViewport();
+  }, [measureViewport, listingReady, viewMode, visibleFolders.length, visibleRegularFiles.length, visibleListFiles.length]);
+  const filesHeading = (shown: number) => {
+    const total = visibleSummary.allFiles;
+    const imagesLabel = t("browser.sections.imagesCount", {
+      count: visibleSummary.images,
+      defaultValue: "{{count}} images",
+    });
+    const otherLabel =
+      visibleSummary.nonImages > 0
+        ? t("browser.sections.otherCount", {
+            count: visibleSummary.nonImages,
+            defaultValue: "{{count}} other",
+          })
+        : "";
+    const base =
+      shown < total
+        ? t("browser.sections.filesPartial", { shown, total })
+        : t("browser.sections.files");
+    return otherLabel ? `${base} · ${imagesLabel} · ${otherLabel}` : `${base} · ${imagesLabel}`;
+  };
 
   // Visibility tracking for thumbnails: only cards on screen (plus a small margin) request a
   // thumbnail. One IntersectionObserver is shared by the grid. Changes are collected in refs and
@@ -1178,8 +1326,13 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   // ephemeral local/blob URLs back into the synced Telegram Schema v3 index.
   // Batches state commits in 50ms windows to avoid N full-grid re-renders per scroll.
   useEffect(() => {
-    if (regularFiles.length === 0) return;
-    const rendered = regularFiles.slice(0, renderLimit);
+    if (regularFiles.length === 0 && displayFiles.length === 0) return;
+    const rendered =
+      viewMode === "grid"
+        ? regularFiles.slice(fileWindow.start, fileWindow.end)
+        : displayFiles.slice(listWindow.start, listWindow.end).filter(
+            (file) => file.mime !== "inode/directory" && file.mime !== "application/x-directory",
+          );
     // Without IntersectionObserver (very old WebViews) fall back to the rendered window.
     const visible =
       typeof IntersectionObserver === "undefined"
@@ -1220,7 +1373,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       if (flushTimer) clearTimeout(flushTimer);
       cancel();
     };
-  }, [viewMode, regularFiles, renderLimit, thumbViewIds, thumbRetry]);
+  }, [viewMode, regularFiles, displayFiles, fileWindow.start, fileWindow.end, listWindow.start, listWindow.end, thumbViewIds, thumbRetry]);
 
   // Breadcrumbs — only recompute when folderPath/mode change.
   // For `mode === "backups"` the link prefix is the Backups route so the
@@ -1572,7 +1725,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   };
 
   return (
-    <div className={cn("flex flex-col h-full px-3 pt-2 pb-4 md:p-6 lg:p-7 space-y-4", isDraggingActive && "dragging-active")}>
+    <div className={cn(BROWSER_ROOT_CLASS, "px-3 pt-2 md:p-6 lg:p-7 space-y-4", isDraggingActive && "dragging-active")}>
       {/* File Browser Header Toolbar: Show on desktop OR when there are breadcrumbs on mobile */}
       {(!isMobile || breadcrumbs.length > 0) && (
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between pb-1 sm:pb-2 shrink-0">
@@ -1919,7 +2072,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       </div>
 
       {/* Main Files Display Area */}
-      {(isLoading || !bootstrapComplete) ? (
+      {(isLoading || !bootstrapComplete || !listingReady) ? (
         <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-4 overflow-y-auto">
           {Array.from({ length: 12 }).map((_, i) => (
             <div
@@ -1940,7 +2093,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
         /* GRID VIEW */
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto min-h-0 select-none pb-20 pr-1 space-y-8"
+          className={cn("flex-1 overflow-y-auto min-h-0 select-none pr-1 space-y-8", BROWSER_SCROLL_PAD)}
           onDragOver={handleGlobalDragOver}
           onDrop={handleGlobalDrop}
           onScroll={handleScroll}
@@ -1949,19 +2102,22 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
           {folders.length > 0 && (
             <div className="space-y-3">
               <h2 className="text-xs font-semibold text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] tracking-wide block">
-                {folders.length > renderLimit
-                  ? t("browser.sections.foldersPartial", { shown: Math.min(folders.length, renderLimit), total: folders.length })
-                  : t("browser.sections.folders")}
+                {t("browser.sections.folders")}
               </h2>
-              <div className="grid grid-cols-[repeat(var(--td-folder-cols,2),minmax(0,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(var(--td-folder-min,220px),1fr))] gap-2 sm:gap-3 px-0.5">
-                {folders.slice(0, renderLimit).map((folder, index) => {
+              <div style={{ height: folderWindow.paddingTop }} aria-hidden="true" />
+              <div
+                ref={foldersGridRef}
+                className="grid grid-cols-[repeat(var(--td-folder-cols,2),minmax(0,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(var(--td-folder-min,220px),1fr))] gap-2 sm:gap-3 px-0.5"
+              >
+                {visibleFolders.map((folder, index) => {
+                  const itemIndex = folderWindow.start + index;
                   const isSelected = selectedIdsSet.has(folder.id);
                   const isBeingDragged = draggedId !== null && (draggedId === folder.id || (isSelected && selectedIdsSet.has(draggedId)));
                   return (
                     <FolderGridCard
                       key={folder.id}
                       folder={folder}
-                      index={index}
+                      index={itemIndex}
                       isSelected={isSelected}
                       isBeingDragged={isBeingDragged}
                       isDragOver={dragOverId === folder.id}
@@ -1986,6 +2142,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   );
                 })}
               </div>
+              <div style={{ height: folderWindow.paddingBottom }} aria-hidden="true" />
             </div>
           )}
 
@@ -1993,12 +2150,15 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
           {regularFiles.length > 0 && (
             <div className="space-y-3">
               <h2 className="text-xs font-semibold text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] tracking-wide block">
-                {regularFiles.length > renderLimit
-                  ? t("browser.sections.filesPartial", { shown: Math.min(regularFiles.length, renderLimit), total: regularFiles.length })
-                  : t("browser.sections.files")}
+                {filesHeading(visibleSummary.allFiles)}
               </h2>
-              <div className="grid grid-cols-[repeat(var(--td-file-cols,2),minmax(0,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(var(--td-file-min,210px),1fr))] gap-2.5 sm:gap-4 px-0.5">
-                {regularFiles.slice(0, renderLimit).map((file, index) => {
+              <div style={{ height: fileWindow.paddingTop }} aria-hidden="true" />
+              <div
+                ref={filesGridRef}
+                className="grid grid-cols-[repeat(var(--td-file-cols,2),minmax(0,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(var(--td-file-min,210px),1fr))] gap-2.5 sm:gap-4 px-0.5"
+              >
+                {visibleRegularFiles.map((file, index) => {
+                  const itemIndex = fileWindow.start + index;
                   const isSelected = selectedIdsSet.has(file.id);
                   const isBeingDragged =
                     draggedId !== null && (draggedId === file.id || (isSelected && selectedIdsSet.has(draggedId)));
@@ -2012,7 +2172,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                     <FileGridCard
                       key={file.id}
                       file={file}
-                      index={index}
+                      index={itemIndex}
                       foldersCount={folders.length}
                       isSelected={isSelected}
                       isBeingDragged={isBeingDragged}
@@ -2043,6 +2203,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   );
                 })}
               </div>
+              <div style={{ height: fileWindow.paddingBottom }} aria-hidden="true" />
             </div>
           )}
         </div>
@@ -2050,11 +2211,17 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
         /* LIST VIEW */
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto min-h-0 select-none pb-20 border border-slate-200/80 dark:border-white/[0.04] rounded-2xl bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0A0A0A)] shadow-xs"
+          className={cn(
+            "flex-1 overflow-y-auto min-h-0 select-none border border-slate-200/80 dark:border-white/[0.04] rounded-2xl bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0A0A0A)] shadow-xs",
+            BROWSER_SCROLL_PAD,
+          )}
           onDragOver={handleGlobalDragOver}
           onDrop={handleGlobalDrop}
           onScroll={handleScroll}
         >
+          <p className="px-4 pt-3 text-xs font-semibold text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]">
+            {filesHeading(visibleSummary.allFiles)}
+          </p>
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-white/[0.04] text-[0.6875rem] font-semibold text-[color:var(--c-444746)] dark:text-[color:var(--c-8E918F)] select-none bg-slate-50/70 dark:bg-[color:var(--c-111214)]/60">
@@ -2080,8 +2247,14 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                 <th className="py-3 px-4 w-14"></th>
               </tr>
             </thead>
-            <tbody>
-              {displayFiles.slice(0, renderLimit).map((file, index) => {
+            <tbody ref={listBodyRef}>
+              {listWindow.paddingTop > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={6} style={{ height: listWindow.paddingTop, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleListFiles.map((file, index) => {
+                const itemIndex = listWindow.start + index;
                 const isSelected = selectedIdsSet.has(file.id);
                 const isDir = file.mime === "inode/directory" || file.mime === "application/x-directory";
                 const isBeingDragged =
@@ -2090,7 +2263,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   <FileListRow
                     key={file.id}
                     file={file}
-                    index={index}
+                    index={itemIndex}
                     thumbSrc={isDir ? undefined : thumbSrcOf(file)}
                     onThumbError={handleThumbError}
                     isDir={isDir}
@@ -2123,6 +2296,11 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   />
                 );
               })}
+              {listWindow.paddingBottom > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={6} style={{ height: listWindow.paddingBottom, padding: 0, border: 0 }} />
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

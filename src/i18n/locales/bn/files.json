@@ -119,8 +119,10 @@
     "sections": {
       "folders": "ফোল্ডার",
       "foldersPartial": "ফোল্ডার ({{total}}টির মধ্যে {{shown}}টি)",
-      "files": "ফাইল",
-      "filesPartial": "ফাইল ({{total}}টির মধ্যে {{shown}}টি)"
+      "files": "সব ফাইল",
+      "filesPartial": "সব ফাইল ({{total}}টির মধ্যে {{shown}}টি)",
+      "imagesCount": "{{count}}টি ছবি",
+      "otherCount": "{{count}}টি অন্যান্য"
     },
     "columns": {
       "name": "নাম",

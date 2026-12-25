@@ -38,6 +38,8 @@ import {
   TELEGRAM_TEXT_LIMIT,
   type ParsedIndexChunk,
 } from "./indexFormat";
+import { fileSnapshotKey, withoutOmittedFiles } from "./snapshotUnion";
+import { rememberIndexedKeys } from "./indexedKeys";
 import { useFileStore } from "../../stores/fileStore";
 import {
   computeRetryDelay,
@@ -208,6 +210,8 @@ class ChannelQueue {
   private commitOverride: ((state: TeleFile[]) => Promise<void>) | null = null;
   private readonly channelId: string;
   private serverRetryAt = 0;
+  /** Message keys a newer remote index removed. Stripped before the next write. */
+  private omittedKeys = new Set<string>();
 
   /**
    * Cached ids/texts of the live index on Telegram. Lets saves diff chunks and
@@ -312,7 +316,20 @@ class ChannelQueue {
     return this.commitOverride ? this.commitOverride(state) : this.commitOnce(state);
   }
 
+  /** A file the live store has brought back is no longer a remote delete. */
+  private dropRestoredOmissions(): void {
+    const live = new Set(useFileStore.getState().files.map((file) => fileSnapshotKey(file)));
+    for (const key of this.omittedKeys) {
+      if (live.has(key)) this.omittedKeys.delete(key);
+    }
+  }
+
   enqueue(state: TeleFile[], options: EnqueueOptions = {}): Promise<void> {
+    // Keep omissions for files the store has also dropped, so an older
+    // snapshot cannot write a remote delete back. A file the store still
+    // has was restored on purpose and may be saved.
+    this.dropRestoredOmissions();
+    state = withoutOmittedFiles(state, this.omittedKeys);
     // Record the uncommitted state before anything async can fail. The file
     // cache is flushed synchronously so a crash between here and the Telegram
     // commit still leaves a complete optimistic snapshot on disk.
@@ -440,6 +457,18 @@ class ChannelQueue {
     }
   }
 
+  /** Remove rows from a not-yet-written snapshot so a remote delete is not saved back. */
+  omitFiles(keys: Iterable<string>): void {
+    for (const key of keys) this.omittedKeys.add(key);
+    const apply = (entry: QueueEntry | null) => {
+      if (!entry) return;
+      entry.state = withoutOmittedFiles(entry.state, this.omittedKeys);
+    };
+    apply(this.pending);
+    apply(this.retryingEntry);
+    apply(this.stuckEntry);
+  }
+
   private updateStoreState(): void {
     const store = useFileStore.getState();
     if (this.stuckEntry) {
@@ -501,10 +530,19 @@ class ChannelQueue {
           this.updateStoreState();
 
           try {
+            entry.state = withoutOmittedFiles(entry.state, this.omittedKeys);
             await this.commit(entry.state);
+            const corrected = withoutOmittedFiles(entry.state, this.omittedKeys);
+            if (corrected.length !== entry.state.length) {
+              // The write left while the delete arrived. Send the shorter list
+              // before anything remembers the deleted row as indexed.
+              entry.state = corrected;
+              await this.commit(entry.state);
+            }
             entry.resolve();
             this.successCount++;
             this.retryAttempt = 0;
+            rememberIndexedKeys(this.channelId, entry.state);
             this.clearMarkerIfSettled(entry);
           } catch (err: any) {
             this.lastError = err;
@@ -1293,6 +1331,11 @@ export function enqueueSave(
  */
 export function enqueueSaveDuringRecovery(channelId: string, state: TeleFile[]): Promise<void> {
   return getIndexQueue(channelId).enqueue(state, { recordPending: false });
+}
+
+/** Drop keys from the snapshot waiting to be written. Does not cancel a write already on the wire. */
+export function omitPendingIndexFiles(channelId: string, keys: Iterable<string>): void {
+  getIndexQueue(channelId).omitFiles(keys);
 }
 
 /**

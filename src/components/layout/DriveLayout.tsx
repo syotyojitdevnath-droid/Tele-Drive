@@ -38,6 +38,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useAppLockStore } from "@/stores/appLockStore";
 
 import { cn } from "@/lib/utils";
+import { DRIVE_MAIN_CLASS } from "@/lib/files/browserLayout";
 import { bootstrapTeleDrive, retryIndexNow } from "@/lib/telegram/bootstrap";
 import { isBackupItem } from "@/lib/backup/visibility";
 import { triggerFilePicker, triggerFolderPicker } from "@/lib/upload/fileSelector";
@@ -922,7 +923,10 @@ export default function DriveLayout() {
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          className="flex-1 overflow-y-auto bg-surface dark:bg-surface md:mr-4 md:mb-4 md:rounded-3xl md:border md:border-slate-200/60 md:dark:border-white/[0.03] md:shadow-xs border-0 pb-[calc(var(--mobile-nav-height)+var(--safe-area-bottom,0px)+4.75rem)] md:pb-6 relative z-10"
+          className={cn(
+            DRIVE_MAIN_CLASS,
+            "bg-surface dark:bg-surface md:mr-4 md:mb-4 md:rounded-3xl md:border md:border-slate-200/60 md:dark:border-white/[0.03] md:shadow-xs border-0 relative z-10",
+          )}
         >
           <IndexLoadBanner />
           {/* Mobile FAB */}
@@ -942,7 +946,7 @@ export default function DriveLayout() {
               <Loader2 className={cn("h-4.5 w-4.5 text-brand-500", isRefreshing && "animate-spin")} />
             </div>
           )}
-          <div className="animate-slide-up-fade min-h-full w-full">
+          <div className="animate-slide-up-fade flex-1 min-h-0 w-full flex flex-col overflow-hidden">
             <Outlet />
           </div>
         </main>

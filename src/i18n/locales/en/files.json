@@ -119,8 +119,10 @@
     "sections": {
       "folders": "Folders",
       "foldersPartial": "Folders ({{shown}} of {{total}})",
-      "files": "Files",
-      "filesPartial": "Files ({{shown}} of {{total}})"
+      "files": "All files",
+      "filesPartial": "All files ({{shown}} of {{total}})",
+      "imagesCount": "{{count}} images",
+      "otherCount": "{{count}} other"
     },
     "columns": {
       "name": "Name",

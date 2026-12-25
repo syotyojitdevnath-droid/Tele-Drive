@@ -11,7 +11,7 @@ What has been verified for this release is recorded in [PROJECT_STATUS.md](./PRO
 | Node.js | 22 | frontend, tests, Tauri CLI |
 | npm | 10 (ships with Node 22) | dependencies |
 | Rust | stable, with the Android targets `aarch64-linux-android`, `armv7-linux-androideabi`, `i686-linux-android`, `x86_64-linux-android` | Tauri core |
-| JDK | 21 | Android Gradle build |
+| JDK | 21 on CI. 17 or 21 locally. `scripts/android-wrapper.cjs` sets `JAVA_HOME` when it is missing or points at another Java | Android Gradle build |
 | Android SDK | platform 36 | Android build |
 | Android NDK | 27.1.12297006 | native libraries |
 
@@ -47,7 +47,22 @@ Release APK:
 npm run android:build -- --apk --ci
 ```
 
-The `android:build` script passes its arguments to `npx tauri android build` through `scripts/android-wrapper.cjs`. The APK is written under `src-tauri/gen/android/app/build/outputs/apk/`.
+The `android:build` script passes its arguments to `npx tauri android build` through `scripts/android-wrapper.cjs`. That wrapper sets `JAVA_HOME` to JDK 21 or 17 on Linux and macOS when the variable is missing or points at a different Java.
+
+Phone APK, the same targets as GitHub Actions:
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
+npm run android:build -- --apk --ci --target aarch64 --target armv7
+```
+
+Gradle writes that APK to:
+
+`src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
+
+A one-architecture build uses a different flavor name, for example `outputs/apk/arm64/release/app-arm64-release.apk`. The names `teledrive.apk` and `teledrive-v0.1.8-universal-release.apk` are copies made by the GitHub workflow, not by the local command.
 
 A locally built APK is signed with the debug key in `~/.android/debug.keystore` on that machine. It cannot replace an APK signed by CI unless both use the same key. See *Signing key and secrets*.
 
