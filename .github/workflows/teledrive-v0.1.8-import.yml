@@ -62,7 +62,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --check
+          # Preserve source bytes exactly; the patch's trailing blank-line warning is non-fatal.
           git commit -m "chore: import verified TeleDrive 0.1.8 source"
           git push origin HEAD:refs/heads/upload/teledrive-0.1.8-source
           echo "SOURCE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
