@@ -2,6 +2,8 @@
 
 Updated: 2026-12-24. Read *Verification* before relying on R2 or on Folder Sync for Android.
 
+> **Historical snapshot:** this document records the 0.1.7 development state on 24 December 2026. It is not the live status of the repository. The current `main` branch contains version 0.1.8. Statements below about no Git remote, no push, or no GitHub Actions run are historical.
+
 **Round 3 (2026-12-24):** video streaming, thumbnails, Customize in the packaged app, and APK size. Results are under *Round 3 results* below. Sections about earlier rounds are unchanged unless they were wrong.
 
 ## Baseline and target

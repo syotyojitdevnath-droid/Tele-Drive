@@ -1,6 +1,6 @@
 # TeleDrive — Build and Release Guide
 
-This guide covers local builds, GitHub Actions builds, signing, version bumps, tagging, installing updates, and the limits of Folder Sync. Commands run from the repository root unless stated otherwise.
+This guide covers local builds, GitHub Actions builds, signing, version bumps, tagging, installing updates, and the limits of Folder Sync. Commands run from the repository root unless stated otherwise. This guide was first written during the 0.1.7 work; the current repository version is 0.1.8. Treat version-specific examples below as examples only and confirm the current version with `package.json` and `node scripts/version-check.cjs` before publishing.
 
 What has been verified for this release is recorded in [PROJECT_STATUS.md](./PROJECT_STATUS.md). No step in this guide has been run on a physical Android device.
 
@@ -26,7 +26,7 @@ npx tsc --noEmit -p .                             # type check
 npm run build                                     # type check and production build
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust tests
 node scripts/version-check.cjs                    # version declarations
-node scripts/version-check.cjs v0.1.7             # also check a release tag
+node scripts/version-check.cjs v0.1.8             # also check a release tag
 ```
 
 `version-check.cjs` exits with 1 and prints one line per problem. In GitHub Actions the lines are shown as errors.
@@ -71,7 +71,7 @@ A locally built APK is signed with the debug key in `~/.android/debug.keystore` 
 | Workflow | Runs on | Output |
 | --- | --- | --- |
 | `build-android.yml` ("Build Android APK") | tag `v*`, or manual run | artifact `teledrive-android-apk`. On a tag, also a GitHub Release with `teledrive.apk` attached. |
-| `release.yml` ("Release Build") | tag `v*`, or manual run | desktop, Android and iOS build artifacts and a distribution bundle. Actions artifacts only; no GitHub Release. |
+| `release.yml` ("Release Build") | push to configured branches/tags, or manual run | desktop and Android build artifacts. Actions artifacts only; no GitHub Release. |
 
 Both workflows run `node scripts/version-check.cjs` first, and for a tag they check the tag against the project version. A mismatch stops the run before the slow build steps.
 
@@ -81,7 +81,7 @@ Manual Android build:
 2. Keep `release`. A `debug` build is several times larger and only for development.
 3. Download `teledrive-android-apk` from the run's artifacts.
 
-A manual run does not publish a release. Only a tag run does.
+A manual run does not publish a release. Only a tag run of `build-android.yml` publishes a GitHub Release. The separate `build-ios.yml` workflow is manually dispatched.
 
 ## Signing key and secrets
 
@@ -104,7 +104,7 @@ Add the output as the repository secret `ANDROID_DEBUG_KEYSTORE_BASE64` (Setting
 - Use the same keystore for every release. Do not generate a new key for CI.
 - If the secret is missing, CI signs with a temporary key and logs a warning. That APK cannot update an installed copy.
 - If the key changes, installed copies must be uninstalled before the new APK can install. Uninstalling removes the app's local data, including the Telegram login on that phone.
-- Before publishing 0.1.7, confirm that the secret holds the key that signed the 0.1.6 APK already on your phones.
+- Before publishing an update, confirm that the secret holds the same signing key used by the TeleDrive APK already installed on the target phones.
 
 Never commit the keystore, its password or any `.env` file.
 
@@ -136,16 +136,16 @@ Repository setup, once. The URL is yours; this project does not store it:
 
 ```bash
 git remote add origin https://github.com/<owner>/<repo>.git
-git push -u origin feature/teledrive-0.1.7
+git push -u origin <release-branch>
 ```
 
 Merge the release branch into your default branch, then tag the merged commit:
 
 ```bash
 git checkout <default-branch> && git pull
-node scripts/version-check.cjs v0.1.7        # must print "... matches tag v0.1.7"
-git tag v0.1.7
-git push origin v0.1.7
+node scripts/version-check.cjs v0.1.8        # use the current project version
+git tag v0.1.8
+git push origin v0.1.8
 ```
 
 What the tag push does:
@@ -160,7 +160,7 @@ Check the release page after the run. It must contain exactly one `.apk`, becaus
 Point the app at the repository so it can check for updates, either:
 
 - in the app, under **Settings → About → Updates**, enter `owner/repo`; or
-- before building, set `DEFAULT_UPDATE_REPO` in `src/lib/update/config.ts` to `owner/repo`. It is empty in this release on purpose, because the owner and repository were not verified.
+- before building, set `DEFAULT_UPDATE_REPO` in `src/lib/update/config.ts` to `owner/repo`. It is empty in this release on purpose; configure it only after confirming the intended repository.
 
 ## Installing and updating the APK
 
@@ -208,7 +208,7 @@ Android permissions and limits in 0.1.7:
 | Encryption | Folder Sync uploads are not end-to-end encrypted in this version, the same as other uploads. |
 | Interruptions | Uploads resume from their saved checkpoints. In one rare case (a move, then a crash before the catalog is saved), a file can be uploaded once more. |
 
-Not in 0.1.7: video playback that starts before the full download, and end-to-end encryption of uploads. The background behaviour above has not been checked on a phone yet.
+Historical 0.1.7 note: video playback that starts before the full download was not present in that version. The 0.1.8 changelog records subsequent video-streaming work. End-to-end encryption remains a separate security decision; physical-device behaviour must be verified on the target device.
 
 ## Troubleshooting
 

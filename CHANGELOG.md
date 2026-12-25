@@ -14,7 +14,7 @@ All notable changes to TeleDrive, newest first. Entries under **Unreleased** are
 ### Changed
 - Version 0.1.8 in all 12 version declarations. Android versionCode fallback is 1008.
 
-## Unreleased — target 0.1.7
+## 0.1.7 — development history (24 December 2026; no tag or GitHub Release)
 
 ### Fixed (24 December 2026)
 - **Videos start while they download.** Before, the whole file was downloaded first. The app now fetches only the parts the player needs. Seeking jumps straight to the new position, a reopened video continues from the cache, and a lost connection shows "Waiting for the network…" and then "Try again" at the same position.

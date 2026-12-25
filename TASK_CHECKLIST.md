@@ -1,5 +1,7 @@
 # TeleDrive 0.1.7 — Task Checklist
 
+> **Historical snapshot:** this checklist records the 0.1.7 work and verification state. It is not a live status report for the current 0.1.8 `main` branch. Notes below about no remote, no push and unrun GitHub Actions are historical.
+
 Source: `TELEDRIVE — MASTER IMPLEMENTATION PROMPT` (`TeleDrive_Master_Implementation_Prompt.md`).
 
 Status words: NOT STARTED · IN PROGRESS · BLOCKED · IMPLEMENTED · TESTED.

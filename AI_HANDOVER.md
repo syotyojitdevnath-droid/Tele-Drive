@@ -1,47 +1,37 @@
-# AI Handover — TeleDrive 0.1.7
+# AI Handover — TeleDrive
 
-Read this file first, then `PROJECT_STATUS.md`, `TASK_CHECKLIST.md`, `IMPLEMENTATION_LOG.md` and the latest entry in `CHANGELOG.md`. Trust the source code and tests over any document that disagrees with them, and fix the document.
+Last reviewed: 26 December 2026.
 
-```text
-PROJECT: TeleDrive
-BASELINE VERSION: 0.1.6 (commit 3567a63 on branch main; supplied archive)
-TARGET VERSION: 0.1.7 (Android versionCode 1007)
-BRANCH: feature/teledrive-0.1.7 (local only; no git remote; no tags)
-LATEST CHECKPOINT COMMIT: run `git log -1`
-CURRENT TASK: none. Round 3 (video, thumbnails, Customize, size) is finished in code. See "Round 3 results" in PROJECT_STATUS.md.
-CURRENT STATUS:
-  R1, R3, R4A, R5, R7 IMPLEMENTED (unit-tested; device not verified)
-  R2 IMPLEMENTED, page side without unit tests; device not verified
-  R6 IMPLEMENTED including Android folders; newest rules without unit tests; device not verified
-  R4B progressive playback IMPLEMENTED 2026-12-24 (tested in Chromium with a simulated Telegram; device not verified)
-IMPLEMENTATION DECISIONS:
-  - Uploads stay in the WebView. Native code never sees the Telegram session and sends no bytes.
-  - A dataSync foreground service keeps the page awake; JobScheduler jobs remind or resume later.
-  - Folder Sync reads only folders from Android's folder picker (SAF) on a phone, normal paths on a computer.
-  - A changed file stays one entry in the drive. Earlier versions are listed in TeleFile.replacedMessageIds so that the
-    recovery scan does not show them as separate files. Sync never deletes them.
-  - Manual uploads and Folder Sync share two upload slots (withUploadSlot). Manual uploads go first.
-  - Videos stream through the `tdstream` protocol: src-tauri/src/media_stream.rs and src/lib/media/. The page downloads the
-    parts, because only the page has the Telegram session. It is used in Chromium WebViews (Android, Windows).
-  - CSS that is created at run time goes through src/lib/runtime/dynamicStyles.ts. A plain <style> element works in
-    development and is silently blocked in the packaged app.
-  - Uploads are not encrypted, as in the baseline. DEFAULT_UPDATE_REPO stays "".
-TESTS PASSED / NOT RUN: see "Verification" in PROJECT_STATUS.md
-NEXT EXACT ACTION:
-  1. Unit tests for the parts listed under "No automated test covers" in PROJECT_STATUS.md, starting with
-     durableQueue, uploadManager pause/cancel/slots, transferSession and the Folder Sync adapter.
-  2. An APK build, then the device checks of R2 and section 8H.
-  3. Read the APK size table that build-android.yml prints and record it in PROJECT_STATUS.md.
-DO NOT REPEAT: Phase 0, the version bump, the removal of the old backup, the Kotlin and Rust work in c4f6a04.
-OPEN DECISIONS (from the user):
-  1. End-to-end encryption for uploads: switch it on, or keep it as it is?
-  2. Decided 2026-12-24: tag builds publish the release variant for ARM phones.
-  3. Does ANDROID_DEBUG_KEYSTORE_BASE64 hold the key that signed the installed 0.1.6 APK?
-  4. Is the removal of the old "delete from phone after backup" option accepted?
-SECRETS / ENVIRONMENT NOTES: no secrets in the repository. The sandbox proxy blocks dl.google.com, services.gradle.org,
-  repo.maven.apache.org and static.rust-lang.org.
-```
+## Current repository state
 
-## Continue from here
+- Repository: `syotyojitdevnath-droid/Tele-Drive`.
+- Canonical branch: `main`.
+- Current application version: **0.1.8**. The version declarations in `package.json`, `src-tauri/tauri.conf.json`, Rust and Android configuration are the source of truth.
+- The complete 0.1.8 source was imported to `main` in commit `730cc66191f7d183216efb59e31bbb099cf453eb`. Later cleanup commits may be newer than that source-import commit.
+- No `v0.1.8` tag or GitHub Release has been created. Do not create a tag or publish a release unless the user explicitly asks.
 
-You are continuing TeleDrive 0.1.7. Read `PROJECT_STATUS.md`, `TASK_CHECKLIST.md`, `AI_HANDOVER.md`, `IMPLEMENTATION_LOG.md` and the latest `CHANGELOG.md` entry first. Run `git status` and `git log --oneline -8` on `feature/teledrive-0.1.7`, and compare the checklist with the code. Continue with NEXT EXACT ACTION above. Do not push, tag or release unless the user asks. Do not recreate completed features, and do not ask the user to repeat requirements that are already written in these documents.
+## Which documents are current
+
+- `CHANGELOG.md`: version history, including the 0.1.8 changes.
+- `BUILD_GUIDE.md`: build and release procedures. Check the current app version before using any version-specific command.
+- `PROJECT_STATUS.md` and `TASK_CHECKLIST.md`: historical v0.1.7 snapshots, not live status reports. Their notes about there being no Git remote or no GitHub Actions run were true at the time they were written and are now obsolete.
+- `IMPLEMENTATION_LOG.md`: chronological record of the original v0.1.7 engineering work. Preserve it as history; do not treat its old branch and remote details as current instructions.
+
+Always trust the current source, current workflows and latest GitHub Actions runs over historical notes.
+
+## Important project-specific cautions
+
+1. The generated Android project under `src-tauri/gen/android` contains custom Kotlin services, the native bridge, folder access and transfer code. Do not delete it as generic generated output.
+2. Do not run `tauri android init` over an existing project without reviewing the diff. It can overwrite customized Kotlin and manifest files.
+3. Keep `src-tauri/gen/apple` and its Xcode project while the iOS build workflow is retained.
+4. Keep `public/bootstrap.js`, `public/teledrive.png` and `public/pdfjs/`; they are referenced by the app.
+5. Android CI has warned when `ANDROID_DEBUG_KEYSTORE_BASE64` is missing. A build signed with a temporary key cannot update an installed app signed with a different key.
+6. Dependabot's AES 0.9.4 update is a separate dependency branch. A change aligning `ctr` to 0.10 was committed there, but it must not be merged until its Rust CI passes.
+
+## Safe working rules
+
+- Make changes on the branch and version the user specifies.
+- Do not delete native source, platform assets, lockfiles, tests or build configuration merely because they look generated or old.
+- Before removing a file, check imports, workflow references, runtime paths and package scripts.
+- Do not merge dependency PRs, create tags or publish releases without explicit authorization.
+- After source or workflow changes, inspect the resulting CI run and report actual outcomes. Do not call an unverified build successful.
