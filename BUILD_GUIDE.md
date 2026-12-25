@@ -150,7 +150,7 @@ git push origin v0.1.8
 
 What the tag push does:
 
-- `release.yml` checks the tag and builds the desktop, Android and iOS packages as Actions artifacts. It does not create a GitHub Release.
+- `release.yml` builds desktop and Android packages as Actions artifacts; it does not create a GitHub Release. The iOS package is built by the separate, manually dispatched `build-ios.yml` workflow.
 - `build-android.yml` checks the tag, builds the APK, verifies `release-dist/apk/teledrive.apk` and publishes a GitHub Release with that single file attached.
 
 **Note:** since 24 December 2026 a tag builds the **release** APK for ARM phones (`aarch64`, `armv7`). Intel emulators need a build with `--target x86_64`. The step *Report the APK size* shows what the APK consists of, also in the run summary.
