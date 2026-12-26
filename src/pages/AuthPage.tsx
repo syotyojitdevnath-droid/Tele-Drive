@@ -1525,8 +1525,9 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-full overflow-hidden bg-background select-none flex flex-col justify-between items-center py-3 sm:py-6 px-4 relative">
-      <div className="absolute top-[max(calc(var(--safe-area-top,0px)+0.75rem),1.5rem)] sm:top-4 right-4 sm:right-4 z-30">
+    <div className="fixed inset-0 h-[100dvh] w-full overflow-y-auto bg-background select-none flex flex-col">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(11,87,208,0.12),transparent_58%)]" />
+      <div className="absolute top-[max(calc(var(--safe-area-top,0px)+0.75rem),1.5rem)] sm:top-4 right-4 sm:right-6 z-30">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -1572,24 +1573,24 @@ export default function AuthPage() {
         </DropdownMenu>
       </div>
 
-      <div className="my-auto w-full max-w-[340px] sm:max-w-[380px] flex flex-col items-center justify-center z-10">
-        <div className="flex flex-col items-center mb-3 sm:mb-4">
+      <div className="relative z-10 flex-1 w-full max-w-lg mx-auto px-6 sm:px-8 pt-[max(5.5rem,calc(var(--safe-area-top,0px)+4.5rem))] pb-6 flex flex-col justify-center">
+        <div className="flex flex-col items-center mb-8">
           <Link
             to="/drive/my-drive"
-            className="inline-flex items-center gap-2.5 group"
+            className="inline-flex items-center gap-3 group"
           >
             <img
               src="/teledrive.png"
               alt="TeleDrive"
-              className="h-8 w-8 sm:h-9 sm:w-9 object-contain transition-transform duration-200 group-hover:scale-105"
+              className="h-14 w-14 sm:h-16 sm:w-16 object-contain transition-transform duration-200 group-hover:scale-105"
             />
-            <span className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+            <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
               TeleDrive
             </span>
           </Link>
         </div>
 
-        <div className="w-full bg-[color:var(--c-surface)] dark:bg-[#141517] rounded-2xl sm:rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.05)] dark:shadow-[0_16px_44px_rgba(0,0,0,0.6)] p-4 sm:p-5 transition-all duration-300">
+        <div className="w-full">
           {error && (
             <div className="mb-3">
               <ErrorBanner message={error} />
@@ -2395,7 +2396,8 @@ export default function AuthPage() {
         )}
       </div>
 
-      <footer className="w-full text-center z-10 shrink-0">
+      <footer className="relative z-10 w-full text-center shrink-0 px-4 pb-[max(var(--safe-area-bottom,0px),1.25rem)] pt-2 space-y-1">
+        <p className="text-xs text-muted-foreground">Developed by Syotyojit Dev Nath Ovi</p>
         <p className="text-[0.625rem] text-muted-foreground/60">
           {t("footer", { version: APP_VERSION })}
         </p>

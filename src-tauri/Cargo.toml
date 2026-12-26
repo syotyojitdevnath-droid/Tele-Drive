@@ -1,6 +1,6 @@
 [package]
 name = "teledrive"
-version = "0.1.8"
+version = "0.1.10"
 description = "A modern, cross-platform, zero-overhead cloud storage application that transforms a private Telegram channel into your own unlimited personal drive"
 authors = ["Syotyojit Dev Nath Ovi"]
 edition = "2021"

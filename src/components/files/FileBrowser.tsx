@@ -7,7 +7,7 @@ import {
   List,
   ChevronRight,
   Home,
-  Star,
+  Heart,
   Trash2,
   X,
   Folder,
@@ -297,7 +297,7 @@ const FolderGridCard = React.memo(function FolderGridCard({
         data-folder-id={folder.id}
         style={{ animationDelay: `${Math.min(index, 15) * 20}ms` }}
         className={cn(
-          "group relative flex items-center justify-between gap-2 h-11 sm:h-12 px-2.5 sm:px-3.5 rounded-xl transition-all duration-150 cursor-pointer select-none border border-transparent hover:border-slate-300/80 dark:hover:border-white/[0.08]",
+          "group relative flex items-center justify-between gap-2 h-11 sm:h-12 px-2.5 sm:px-3.5 rounded-xl transition-colors duration-150 cursor-pointer select-none border border-transparent hover:border-slate-300/80 dark:hover:border-white/[0.08]",
           isSelected
             ? "bg-[color:var(--c-C2E7FF)] text-[color:var(--c-001D35)] dark:bg-[color:var(--c-004A77)] dark:text-[color:var(--c-C2E7FF)] font-medium shadow-xs border-transparent"
             : isDragOver
@@ -439,7 +439,7 @@ const FileGridCard = React.memo(function FileGridCard({
         onTouchMove={onTouchEndItem}
         style={{ animationDelay: `${Math.min(foldersCount + index, 15) * 20}ms` }}
         className={cn(
-          "group relative flex flex-col rounded-2xl transition-all duration-150 cursor-pointer overflow-hidden text-left select-none h-38 sm:h-48 md:h-52 bg-[color:var(--c-surface)] dark:bg-[color:var(--c-111214)] hover:bg-[color:var(--c-F8FAFD)] dark:hover:bg-[color:var(--c-161719)] border border-slate-200/90 dark:border-white/[0.04] hover:border-slate-300 dark:hover:border-white/[0.08] hover:shadow-md [content-visibility:auto] [contain-intrinsic-size:auto_208px]",
+          "group relative flex flex-col rounded-2xl transition-colors duration-150 cursor-pointer overflow-hidden text-left select-none h-38 sm:h-48 md:h-52 bg-[color:var(--c-surface)] dark:bg-[color:var(--c-111214)] hover:bg-[color:var(--c-F8FAFD)] dark:hover:bg-[color:var(--c-161719)] border border-slate-200/90 dark:border-white/[0.04] hover:border-slate-300 dark:hover:border-white/[0.08] [content-visibility:auto] [contain-intrinsic-size:auto_208px]",
           isSelected
             ? "bg-[color:var(--c-C2E7FF)]/30 dark:bg-[color:var(--c-004A77)]/30 ring-2 ring-[color:var(--c-0B57D0)] dark:ring-[color:var(--c-A8C7FA)] border-transparent shadow-xs"
             : "",
@@ -487,6 +487,7 @@ const FileGridCard = React.memo(function FileGridCard({
               src={thumbSrc}
               alt={file.name}
               loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover"
               onError={() => onThumbError(file, thumbSrc)}
             />
@@ -523,7 +524,7 @@ const FileGridCard = React.memo(function FileGridCard({
             </span>
           )}
           {file.starred && (
-            <Star className="absolute top-2 right-2 h-4 w-4 fill-amber-400 text-amber-400 drop-shadow-xs" />
+            <Heart className="absolute top-2 right-2 h-4 w-4 fill-rose-500 text-rose-500" />
           )}
           {file.offline && (
             <CheckCircle className="absolute top-2 left-2 h-4 w-4 text-emerald-500 fill-emerald-500/20 shrink-0" />
@@ -659,6 +660,7 @@ const FileListRow = React.memo(function FileListRow({
                   src={thumbSrc}
                   alt=""
                   loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                   onError={() => onThumbError(file, thumbSrc)}
                 />
@@ -675,7 +677,7 @@ const FileListRow = React.memo(function FileListRow({
                   {file.name}
                 </span>
                 {file.starred && (
-                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0 ml-0.5" />
+                  <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500 shrink-0 ml-0.5" />
                 )}
                 {file.offline && (
                   <CheckCircle className="h-3.5 w-3.5 text-emerald-500 fill-emerald-500/20 shrink-0 ml-0.5" />
@@ -2589,7 +2591,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                       }}
                       className="flex items-center gap-3 px-3 py-3 text-sm rounded-xl hover:bg-slate-100 dark:hover:bg-[color:var(--c-1F2124)] text-left font-semibold text-slate-700 dark:text-slate-200 border-0 cursor-pointer w-full bg-transparent"
                     >
-                      <Star className={`h-4 w-4 ${mobileContextFile.starred ? "fill-amber-400 text-amber-400" : "text-slate-500"}`} />
+                      <Heart className={`h-4 w-4 ${mobileContextFile.starred ? "fill-rose-500 text-rose-500" : "text-slate-500"}`} />
                       <span>{mobileContextFile.starred ? t("browser.mobileMenu.removeFromStarred") : t("browser.mobileMenu.addToStarred")}</span>
                     </button>
                   )}

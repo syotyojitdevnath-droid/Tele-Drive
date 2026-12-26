@@ -6,7 +6,7 @@ import {
   HardDrive,
   FolderSync,
   Clock,
-  Star,
+  Heart,
   Trash2,
   Settings,
   Lock,
@@ -427,6 +427,8 @@ export default function DriveLayout() {
         segments: file.segments,
         enc: file.enc,
         plainSize: file.enc?.plainSize ?? file.size,
+        folderPath: file.folderPath,
+        mime: file.mime,
       }).catch((err) => {
         logger.error("Download failed:", err);
       });
@@ -644,7 +646,7 @@ export default function DriveLayout() {
     }> = [
       { label: t("nav.myDrive"),  icon: HardDrive, path: "/drive/my-drive",  badge: totalCount, dropTarget: "nav:/drive/my-drive" },
       { label: t("nav.recent"),   icon: Clock,      path: "/drive/recent", dropTarget: null, badge: null },
-      { label: t("nav.starred"),  icon: Star,       path: "/drive/starred",   badge: starredCount, dropTarget: "nav:/drive/starred" },
+      { label: t("nav.starred"),  icon: Heart,       path: "/drive/starred",   badge: starredCount, dropTarget: "nav:/drive/starred" },
       { label: t("nav.archived"), icon: Archive,    path: "/drive/archived",  badge: archivedCount, dropTarget: "nav:/drive/archived" },
       { label: t("nav.trash"),    icon: Trash2,     path: "/drive/trash",     badge: trashCount, dropTarget: "nav:/drive/trash" },
     ];
@@ -666,7 +668,7 @@ export default function DriveLayout() {
 
   const mobileNavTabs = useMemo(() => [
     { label: t("nav.myDrive"), icon: HardDrive, path: "/drive/my-drive" },
-    { label: t("nav.starred"), icon: Star, path: "/drive/starred" },
+    { label: t("nav.starred"), icon: Heart, path: "/drive/starred" },
     { label: t("nav.recent"), icon: Clock, path: "/drive/recent" },
     { label: t("nav.folderSync", "Folder Sync"), icon: FolderSync, path: "/drive/folder-sync" },
     { label: t("nav.settings"), icon: Settings, path: "/settings" },
@@ -954,7 +956,7 @@ export default function DriveLayout() {
 
       {/* Bottom Nav (Mobile): Material You 3 Google Drive pattern */}
       {isMobile && (
-        <nav className="fixed bottom-0 left-0 right-0 h-[calc(var(--mobile-nav-height)+var(--safe-area-bottom,0px))] border-t border-slate-200/80 dark:border-white/[0.06] bg-background/95 backdrop-blur-md flex items-center justify-around z-40 pb-[var(--safe-area-bottom,0px)] pt-0.5 sm:pt-1 select-none">
+        <nav className="fixed bottom-0 left-0 right-0 h-[calc(var(--mobile-nav-height)+var(--safe-area-bottom,0px))] border-t border-slate-200/80 dark:border-white/[0.06] bg-background flex items-center justify-around z-40 pb-[var(--safe-area-bottom,0px)] pt-0.5 sm:pt-1 select-none">
           {mobileNavTabs.map((item) => {
             const Icon = item.icon;
             const isActive =

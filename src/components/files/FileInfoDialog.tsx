@@ -12,7 +12,7 @@ import { FileIcon } from "./FileIcon";
 import { FolderIcon } from "./FolderIcon";
 import { BackupVersionList } from "./BackupVersionList";
 import { isBackupItem } from "@/lib/backup/visibility";
-import { Lock, CheckCircle, Star, HardDrive, Folder, FileText, Clock, MapPin } from "lucide-react";
+import { Lock, CheckCircle, Heart, HardDrive, Folder, FileText, Clock, MapPin } from "lucide-react";
 
 interface FileInfoDialogProps {
   file: TeleFile | null;
@@ -100,9 +100,9 @@ export function FileInfoDialog({
               </span>
             )}
             {file.starred && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                {t("info.starred", "Starred")}
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-500/20">
+                <Heart className="h-3 w-3 fill-rose-500 text-rose-500" />
+                {t("info.starred", "Favorites")}
               </span>
             )}
           </div>

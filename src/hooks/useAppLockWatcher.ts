@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { onAppVisibilityChange } from "@/lib/native/appVisibility";
+import { androidBridge, hasAndroidBridge } from "@/lib/native/androidBridge";
+import { readBackgroundLock } from "@/lib/secure/backgroundLock";
 import { useAppLockStore } from "@/stores/appLockStore";
 
 /**
@@ -86,30 +88,44 @@ export function useAppLockWatcher() {
     };
   }, [enabled, isLocked, lockOnMinimize, autoLockMinutes, lockNow]);
 
-  // Window privacy shield (anti-task-switcher content scraping)
+  // Cover the page only after it has been on screen and then actually hidden.
+  // A WebView often has no focus during startup; treating that as "background" blurred the login.
   useEffect(() => {
-    if (!privacyShield) {
-      document.documentElement.classList.remove("teledrive-privacy-shield");
-      return;
-    }
-
-    const handleBlur = () => {
-      document.documentElement.classList.add("teledrive-privacy-shield");
+    let seenVisible = document.visibilityState === "visible";
+    const shouldCover = () => {
+      if (document.visibilityState === "visible") {
+        seenVisible = true;
+        return false;
+      }
+      if (!seenVisible || document.visibilityState !== "hidden") return false;
+      const lock = useAppLockStore.getState();
+      return readBackgroundLock() || (lock.enabled && lock.privacyShield);
     };
-
-    const handleFocus = () => {
-      document.documentElement.classList.remove("teledrive-privacy-shield");
+    const apply = () => {
+      document.documentElement.classList.toggle("teledrive-privacy-shield", shouldCover());
     };
-
-    window.addEventListener("blur", handleBlur);
-    window.addEventListener("focus", handleFocus);
-
+    const syncNative = () => {
+      if (!hasAndroidBridge()) return;
+      void androidBridge.setBackgroundLock(readBackgroundLock()).catch(() => {});
+    };
+    apply();
+    syncNative();
+    window.addEventListener("blur", apply);
+    window.addEventListener("focus", apply);
+    document.addEventListener("visibilitychange", apply);
+    window.addEventListener("teledrive-background-lock", apply);
+    window.addEventListener("teledrive-background-lock", syncNative);
+    const stopVisibility = onAppVisibilityChange(() => apply());
     return () => {
-      window.removeEventListener("blur", handleBlur);
-      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("blur", apply);
+      window.removeEventListener("focus", apply);
+      document.removeEventListener("visibilitychange", apply);
+      window.removeEventListener("teledrive-background-lock", apply);
+      window.removeEventListener("teledrive-background-lock", syncNative);
+      stopVisibility();
       document.documentElement.classList.remove("teledrive-privacy-shield");
     };
-  }, [privacyShield]);
+  }, [enabled, privacyShield]);
 
   // Global keyboard shortcut: Cmd+L (Mac) / Ctrl+L (Win/Linux)
   useEffect(() => {

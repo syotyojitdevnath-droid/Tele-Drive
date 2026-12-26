@@ -30,12 +30,16 @@ import {
 } from "./pipelinedDownload";
 import { isWebRuntime, triggerBrowserBlobDownload } from "../runtime/bridge";
 import { acquireWakeLock, releaseWakeLock } from "@/lib/runtime/wakeLock";
+import { resolveMappedDownloadUri } from "../storage/downloadMappings";
 
 export interface DownloadFileOptions {
   segments?: TeleFileSegment[];
   enc?: TeleFileEncryption;
   encryptionKey?: CryptoKey | null;
   plainSize?: number;
+  /** TeleDrive folder used to pick a saved Android destination. */
+  folderPath?: string;
+  mime?: string;
 }
 
 const DOWNLOAD_CHUNK_SIZE = 512 * 1024;
@@ -599,7 +603,12 @@ export async function downloadFileFromTelegram(
       return;
     }
 
-    const targetPath = await tauriSaveDialog({
+    const mappedPath = await resolveMappedDownloadUri(
+      safeFileName,
+      options?.folderPath,
+      options?.mime || "application/octet-stream",
+    );
+    const targetPath = mappedPath || await tauriSaveDialog({
       defaultPath: safeFileName,
     });
 

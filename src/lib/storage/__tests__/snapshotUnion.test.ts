@@ -47,14 +47,17 @@ describe("mergeIndexSnapshots — upload tail must survive a shorter enqueue", (
     expect(mergeIndexSnapshots(stale, live, null).map((item) => item.id)).toEqual(["a"]);
   });
 
-  it("keeps an unindexed upload tail and drops an older remote delete", () => {
+  it("keeps every local file a shorter remote snapshot omits until that file was in a confirmed index", () => {
     const local = Array.from({ length: 804 }, (_, i) => file(`f${i}`, i + 1));
     const remote = local.slice(0, 728);
     const merged = mergeRemotePreservingUnindexedTail(remote, local);
     expect(merged).toHaveLength(804);
 
     const withoutOld = local.filter((item) => item.messageId !== 10);
-    const deleted = mergeRemotePreservingUnindexedTail(withoutOld, local);
+    const prior = new Set(local.map(fileSnapshotKey));
+    const deleted = mergeRemotePreservingUnindexedTail(withoutOld, local, {
+      previouslyIndexedKeys: prior,
+    });
     expect(deleted.some((item) => item.messageId === 10)).toBe(false);
     expect(deleted).toHaveLength(803);
   });

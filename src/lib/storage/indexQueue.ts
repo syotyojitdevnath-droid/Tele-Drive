@@ -379,12 +379,7 @@ class ChannelQueue {
 
       // Respect an active FLOOD_WAIT/backoff window: the timer will drain the
       // latest pending state when it fires instead of hammering Telegram now.
-      if (this.retryTimer || this.inflight) return;
-      if (this.serverRetryAt > Date.now()) {
-        this.waitBeforeRetry(this.serverRetryAt - Date.now());
-        return;
-      }
-      void this.drain();
+      this.kick();
     });
   }
 
@@ -508,6 +503,24 @@ class ChannelQueue {
     }
   }
 
+  /** One index write must not freeze uploads for the length of a flood wait. */
+  private static readonly COMMIT_TIMEOUT_MS = 20_000;
+
+  /**
+   * Starts a drain unless one is already running or Telegram asked us to wait.
+   * Called again when a drain finishes, so a save that arrived in the gap
+   * between the loop ending and `inflight` clearing is not left pending forever.
+   */
+  private kick(): void {
+    if (this.retryTimer || this.inflight) return;
+    if (this.serverRetryAt > Date.now()) {
+      this.waitBeforeRetry(this.serverRetryAt - Date.now());
+      return;
+    }
+    if (!this.pending && !this.retryingEntry) return;
+    void this.drain();
+  }
+
   private async drain(): Promise<void> {
     // If already draining or waiting out a backoff, return — the pending entry
     // will be picked up by the timer/loop.
@@ -531,7 +544,11 @@ class ChannelQueue {
 
           try {
             entry.state = withoutOmittedFiles(entry.state, this.omittedKeys);
-            await this.commit(entry.state);
+            await withTimeout(
+              this.commit(entry.state),
+              ChannelQueue.COMMIT_TIMEOUT_MS,
+              "indexQueue.commit",
+            );
             const corrected = withoutOmittedFiles(entry.state, this.omittedKeys);
             if (corrected.length !== entry.state.length) {
               // The write left while the delete arrived. Send the shorter list
@@ -562,6 +579,8 @@ class ChannelQueue {
       } finally {
         this.inflight = null;
         this.updateStoreState();
+        // A save queued while this drain was exiting must still run.
+        queueMicrotask(() => this.kick());
       }
     })();
   }

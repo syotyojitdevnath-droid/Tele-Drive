@@ -1,18 +1,24 @@
 package com.teledrive.app
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 
 class MainActivity : TauriActivity() {
   private var webViewHost: TransferWebViewHost? = null
   private var appWebView: WebView? = null
   private var isActivityResumed = false
+  private var privacyCover: View? = null
 
   /** False once the WebView, and with it the Telegram session, is gone. */
   internal val hasWebView: Boolean get() = appWebView != null
@@ -51,6 +57,7 @@ class MainActivity : TauriActivity() {
   /**
    * Lets Android pause the page when the activity is hidden, except while a transfer needs it.
    * `onPause` in wry pauses the WebView, so an upload needs an explicit resume afterwards.
+   * Background Lock does not change this. It only covers the screen.
    */
   internal fun applyWebViewState() {
     val awake = TransferRuntime.keepsWebViewAwake
@@ -60,12 +67,51 @@ class MainActivity : TauriActivity() {
     if (awake) webView.onResume() else webView.onPause()
   }
 
+  private fun backgroundLockEnabled(): Boolean {
+    return getSharedPreferences("teledrive", Context.MODE_PRIVATE).getBoolean("background_lock", true)
+  }
+
+  /** Blank the recents preview before Android snapshots the activity. Uploads keep running. */
+  private fun protectRecents() {
+    if (!backgroundLockEnabled()) return
+    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    val host = webViewHost ?: return
+    if (privacyCover != null) return
+    val cover = FrameLayout(this).apply {
+      setBackgroundColor(Color.parseColor("#101114"))
+      isClickable = true
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+    val label = TextView(this).apply {
+      text = "TeleDrive"
+      setTextColor(Color.WHITE)
+      textSize = 18f
+      gravity = Gravity.CENTER
+    }
+    cover.addView(label, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    host.addView(cover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    privacyCover = cover
+  }
+
+  private fun clearRecentsProtection() {
+    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    privacyCover?.let { cover -> (cover.parent as? FrameLayout)?.removeView(cover) }
+    privacyCover = null
+  }
+
+  override fun onUserLeaveHint() {
+    protectRecents()
+    super.onUserLeaveHint()
+  }
+
   override fun onResume() {
     super.onResume()
     isActivityResumed = true
+    clearRecentsProtection()
   }
 
   override fun onPause() {
+    protectRecents()
     super.onPause()
     isActivityResumed = false
     applyWebViewState()

@@ -115,9 +115,11 @@ async function reloadAuthoritativeSnapshot(
   const local = useFileStore.getState().files;
   const marker = readPendingMarker(channelId);
   const prior = readIndexedKeys(channelId);
-  const next = marker
-    ? mergeRemotePreservingUnindexedTail(remote, local, { previouslyIndexedKeys: prior })
-    : remote;
+  // Always union. A shorter remote index must not hide files that were never
+  // part of a confirmed snapshot (recovered channel files, unsaved uploads).
+  const next = mergeRemotePreservingUnindexedTail(remote, local, {
+    previouslyIndexedKeys: prior,
+  });
   rememberIndexedKeys(channelId, remote);
   if (marker) {
     const nextKeys = new Set(next.map(fileSnapshotKey));

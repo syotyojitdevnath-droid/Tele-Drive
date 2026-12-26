@@ -22,10 +22,10 @@ android {
         minSdk = 24
         targetSdk = 36
         // These fallbacks only apply when tauri.properties is missing. Keep them equal to the release:
-        // versionCode = major * 1000000 + minor * 1000 + patch (0.1.8 -> 1008), and never lower it.
+        // versionCode = major * 1000000 + minor * 1000 + patch (0.1.10 -> 1010), and never lower it.
         // scripts/version-check.cjs fails the build when they drift from package.json.
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1008").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.1.8")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1010").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.1.10")
     }
     buildTypes {
         getByName("debug") {

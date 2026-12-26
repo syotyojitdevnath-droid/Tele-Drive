@@ -1360,6 +1360,8 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
           segments: currentFile.segments,
           enc: currentFile.enc,
           plainSize: currentFile.enc?.plainSize ?? currentFile.size,
+          folderPath: currentFile.folderPath,
+          mime: currentFile.mime,
         }
       ).catch((err) => {
         logger.error("Download failed:", err);
@@ -1397,6 +1399,8 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
           segments: currentFile.segments,
           enc: currentFile.enc,
           plainSize: currentFile.enc?.plainSize ?? currentFile.size,
+          folderPath: currentFile.folderPath,
+          mime: currentFile.mime,
         }
       ).catch(() => {});
     }

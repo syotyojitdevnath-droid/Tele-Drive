@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   FolderOpen,
   Folder,
-  Star,
+  Heart,
   FileCheck,
   Trash2,
   Archive,
@@ -37,7 +37,7 @@ export const EmptyState = React.memo(function EmptyState({
   if (mode === "starred") {
     title = t("browser.emptyState.starred.title");
     subtitle = t("browser.emptyState.starred.subtitle");
-    Icon = Star;
+    Icon = Heart;
   } else if (mode === "recent") {
     title = t("browser.emptyState.recent.title");
     subtitle = t("browser.emptyState.recent.subtitle");
@@ -65,10 +65,9 @@ export const EmptyState = React.memo(function EmptyState({
   }
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-8 text-center max-w-md mx-auto select-none animate-slide-up-fade">
+    <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-8 text-center max-w-md mx-auto select-none">
       <div className="relative mb-5 sm:mb-6">
-        <div className="absolute inset-0 bg-[color:var(--c-C2E7FF)]/40 dark:bg-[color:var(--c-004A77)]/30 blur-2xl rounded-full scale-150 animate-pulse pointer-events-none" />
-        <div className="relative p-5 sm:p-6 rounded-3xl bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-161719)] border border-slate-200/80 dark:border-white/[0.04] shadow-xs">
+        <div className="relative p-5 sm:p-6 rounded-3xl bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-161719)] border border-slate-200/80 dark:border-white/[0.04]">
           <Icon className="h-10 w-10 sm:h-12 sm:w-12 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-A8C7FA)] stroke-[1.5]" />
         </div>
       </div>

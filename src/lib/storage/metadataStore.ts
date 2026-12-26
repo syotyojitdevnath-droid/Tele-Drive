@@ -658,12 +658,12 @@ function messageTextOf(msg: any): string {
   return typeof text === "string" ? text : "";
 }
 
-const INITIAL_FETCH_TIMEOUT_MS = 5000;
-const MANIFEST_FETCH_TIMEOUT_MS = 5000;
-const SEARCH_BUDGET_MS = 15_000;
-const HISTORY_BUDGET_MS = 30_000;
-const SEARCH_MAX_PAGES = 20;
-const HISTORY_MAX_MESSAGES = 10_000;
+const INITIAL_FETCH_TIMEOUT_MS = 8_000;
+const MANIFEST_FETCH_TIMEOUT_MS = 12_000;
+const SEARCH_BUDGET_MS = 25_000;
+const HISTORY_BUDGET_MS = 90_000;
+const SEARCH_MAX_PAGES = 40;
+const HISTORY_MAX_MESSAGES = 50_000;
 const MAX_MANIFEST_ATTEMPTS = 3;
 
 /**
@@ -802,37 +802,30 @@ export async function discoverIndex(channelId: string): Promise<DiscoveryResult>
     const manifests = candidates.filter(
       (c): c is ManifestCandidate => c.kind === "manifest"
     );
-    let partialManifestAt = -Infinity;
-
-    for (const candidate of manifests.slice(0, MAX_MANIFEST_ATTEMPTS)) {
-      const missing = candidate.ids.filter((id) => !messagesById.has(id));
-      if (missing.length > 0) {
-        const rounds = fetchedManifestRounds.get(candidate.chunk0.msgId) ?? 0;
-        if (rounds < 2) {
-          fetchedManifestRounds.set(candidate.chunk0.msgId, rounds + 1);
-          await fetchChunkMessages(candidate.ids);
-        }
-      }
-
-      const parsedNow = collectIndexChunks(Array.from(messagesById.values()), texts);
-      const chunkById = new Map(parsedNow.map((c) => [c.msgId, c]));
-      const named = candidate.ids
-        .map((id) => chunkById.get(id))
-        .filter((c): c is ParsedIndexChunk => Boolean(c));
-      const ordered = validateManifest(candidate, named);
-      if (ordered) {
-        const effective = epochTimestamp(ordered);
-        if (legacy && legacy.timestamp > effective) {
-          return readyFromChunks(legacy.chunks, texts, legacy.format);
-        }
-        return readyFromChunks(ordered, texts, 2);
-      }
-      partialManifestAt = Math.max(partialManifestAt, candidate.timestamp);
+    const newest = manifests[0];
+    if (!newest) {
+      return legacy ? readyFromChunks(legacy.chunks, texts, legacy.format) : null;
     }
 
-    if (legacy && legacy.timestamp > partialManifestAt) {
-      return readyFromChunks(legacy.chunks, texts, legacy.format);
+    // Only the newest manifest may become the live index. An older complete
+    // epoch is smaller after more files were uploaded, and returning it is how
+    // a fresh install showed 400 of 500 files.
+    const missing = newest.ids.filter((id) => !messagesById.has(id));
+    if (missing.length > 0) {
+      const rounds = fetchedManifestRounds.get(newest.chunk0.msgId) ?? 0;
+      if (rounds < MAX_MANIFEST_ATTEMPTS) {
+        fetchedManifestRounds.set(newest.chunk0.msgId, rounds + 1);
+        await fetchChunkMessages(newest.ids);
+      }
     }
+
+    const parsedNow = collectIndexChunks(Array.from(messagesById.values()), texts);
+    const chunkById = new Map(parsedNow.map((c) => [c.msgId, c]));
+    const named = newest.ids
+      .map((id) => chunkById.get(id))
+      .filter((c): c is ParsedIndexChunk => Boolean(c));
+    const ordered = validateManifest(newest, named);
+    if (ordered) return readyFromChunks(ordered, texts, 2);
     return null;
   };
 

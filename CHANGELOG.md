@@ -2,6 +2,39 @@
 
 All notable changes to TeleDrive, newest first. Entries under **Unreleased** are not yet in a tagged release.
 
+## 0.1.10 — 26 December 2026
+
+### Fixed
+- The sign-in screen is no longer blurred before it appears. The privacy cover only starts after the app has been visible and is then hidden.
+- Favorites uses a heart, including the empty screen, file badges, and menus.
+- Appearance is a theme switch with one live preview, instead of the old stacked cards.
+- Scrolling the file list and the bottom bar no longer blurs the whole screen on every frame.
+
+### Changed
+- Version 0.1.10. Android versionCode fallback is 1010.
+
+## 0.1.9 — 26 December 2026
+
+### Fixed
+- **A reinstall no longer hides files that are still in the Telegram channel.** Discovery keeps the newest complete index and does not replace it with an older one. A full document and photo scan adds files the index missed. An incomplete scan is not treated as proof that files were deleted, and TeleDrive does not delete Telegram messages while rebuilding.
+- **Folder Sync continues after each batch of 10.** The catalog save no longer blocks the queue, and a stuck index write is retried instead of leaving the worker idle until the app is refreshed.
+- **The last file does not stay on “uploading” for the whole index commit.** Catalog confirmation is capped. A file is marked uploaded only after Telegram has accepted it. A late catalog save retries the file instead of waiting 15–20 minutes on the progress bar.
+- **Seekable Android files are streamed.** A private copy is made only when the source cannot be read at an offset, and that copy is deleted when the upload finishes, fails, or is cancelled.
+
+### Added
+- Download folder mappings: each TeleDrive folder can save into a chosen Android folder. A default folder is optional. Same-name files are saved as `name (2).ext`.
+- Background Lock. Leaving the app covers the screen and blocks the recents preview. Uploads, downloads, Folder Sync, and the Telegram connection keep running.
+
+### Changed
+- Version 0.1.9. Android versionCode fallback is 1009.
+- The sign-in screen uses the full display. The credit line is “Developed by Syotyojit Dev Nath Ovi”.
+- Settings are grouped into Account, Sync & Backup, Security & Privacy, Personalization, Downloads, Storage & Maintenance, Information, and Account Actions.
+- The color picker has palettes, hex entry, a live preview, and Apply / Cancel.
+- About uses the approved project, developer, GitHub, and disclaimer text.
+- Update checks always use `syotyojitdevnath-droid/Tele-Drive`. The repository cannot be edited.
+- The Starred section is labeled Favorites. Existing starred files stay starred.
+- Thumbnails decode off the main thread at display size.
+
 ## 0.1.8 — 25 December 2026
 
 ### Fixed

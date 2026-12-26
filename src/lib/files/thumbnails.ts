@@ -248,7 +248,10 @@ async function renderImageBlobToThumbBytes(blob: Blob): Promise<Uint8Array | nul
 
   if (typeof createImageBitmap === "function") {
     try {
-      const bitmap = await createImageBitmap(blob);
+      const bitmap = await createImageBitmap(blob, {
+        resizeWidth: THUMB_MAX_DIMENSION,
+        resizeQuality: "low",
+      });
       try {
         const { width, height } = scaleDimensions(bitmap.width, bitmap.height);
         const canvas = document.createElement("canvas");

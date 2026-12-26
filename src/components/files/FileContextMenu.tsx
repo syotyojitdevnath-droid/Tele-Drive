@@ -12,7 +12,7 @@ import {
   Edit2,
   Pencil,
   FolderInput,
-  Star,
+  Heart,
   Trash2,
   RotateCcw,
   Archive,
@@ -142,7 +142,7 @@ export const FileContextMenu = React.memo(function FileContextMenu({
             onClick={() => onStarToggle(file)}
             className="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 min-h-[40px] sm:min-h-0 text-xs font-medium cursor-pointer rounded-xl text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] hover:bg-[color:var(--c-F0F4F9)] dark:hover:bg-[color:var(--c-1F2124)]"
           >
-            <Star className={`h-4 w-4 shrink-0 ${file.starred ? "fill-amber-400 text-amber-400" : "text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]"}`} strokeWidth={1.75} />
+            <Heart className={`h-4 w-4 shrink-0 ${file.starred ? "fill-rose-500 text-rose-500" : "text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]"}`} strokeWidth={1.75} />
             <span>{file.starred ? t("menu.removeStar") : t("menu.addStar")}</span>
           </ContextMenuItem>
         )}

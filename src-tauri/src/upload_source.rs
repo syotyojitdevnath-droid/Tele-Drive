@@ -24,6 +24,21 @@ pub struct Source {
 
 impl Source {
     fn new(mut file: File, copy_to: &Path) -> Result<Self, String> {
+        // A content URI that can report its length is streamed. Seeking to the end first
+        // can read an entire pipe, so that is only the fallback.
+        if let Ok(meta) = file.metadata() {
+            let len = meta.len();
+            if len > 0 {
+                let mut probe = [0u8; 1];
+                if file.read_exact_at(&mut probe, 0).is_ok() {
+                    return Ok(Self { file, len, copy: None });
+                }
+            } else if let Ok(seek_len) = file.seek(SeekFrom::End(0)) {
+                return Ok(Self { file, len: seek_len, copy: None });
+            }
+        } else if let Ok(len) = file.seek(SeekFrom::End(0)) {
+            return Ok(Self { file, len, copy: None });
+        }
         if let Ok(len) = file.seek(SeekFrom::End(0)) {
             return Ok(Self { file, len, copy: None });
         }

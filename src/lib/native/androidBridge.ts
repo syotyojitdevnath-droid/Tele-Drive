@@ -111,6 +111,14 @@ export const androidBridge = {
     const picked = await call<{ uri?: string; name?: string }>("pickFolder", { uri: previousUri });
     return picked.uri ? { uri: picked.uri, name: picked.name ?? "" } : null;
   },
+  /**
+   * Creates a new file under a persisted folder. The native side picks a free name
+   * ("photo (2).jpg") when that name already exists.
+   */
+  createMappedDownload: async (tree: string, name: string, mime: string) =>
+    (await call<{ uri: string }>("createMappedDownload", { tree, name, mime })).uri,
+  /** Remembers whether the recents screen should hide the app. Does not pause transfers. */
+  setBackgroundLock: (enabled: boolean) => call<void>("setBackgroundLock", { enabled }),
   releaseUri: (uri: string) => call<void>("releaseUri", { uri }),
 
   listFolder: (uri: string, watch: boolean) => call<FolderListing>("listFolder", { uri, watch }),

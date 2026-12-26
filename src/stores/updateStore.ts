@@ -1,7 +1,7 @@
 import i18n from "i18next";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { DEFAULT_UPDATE_REPO } from "@/lib/update/config";
+import { OFFICIAL_UPDATE_REPO } from "@/lib/update/config";
 import { APP_VERSION } from "@/lib/telegram/config";
 import { runtimeGetVersion } from "@/lib/runtime/bridge";
 import { compareVersions, fetchLatestRelease, isValidRepo, type ReleaseInfo } from "@/lib/update/updateChecker";
@@ -27,6 +27,7 @@ interface UpdateState {
   dialogOpen: boolean;
   checking: boolean;
   error: string | null;
+  /** Ignored. The update repository is fixed to the official TeleDrive project. */
   setRepo: (repo: string) => void;
   setAutoCheck: (on: boolean) => void;
   dismiss: () => void;
@@ -38,7 +39,7 @@ interface UpdateState {
 export const useUpdateStore = create<UpdateState>()(
   persist(
     (set, get) => ({
-      repo: DEFAULT_UPDATE_REPO,
+      repo: OFFICIAL_UPDATE_REPO,
       autoCheck: true,
       lastCheckedAt: null,
       dismissedVersion: null,
@@ -46,18 +47,20 @@ export const useUpdateStore = create<UpdateState>()(
       dialogOpen: false,
       checking: false,
       error: null,
-      setRepo: (repo) => set({ repo: repo.trim(), error: null }),
+      setRepo: () => set({ repo: OFFICIAL_UPDATE_REPO, error: null }),
       setAutoCheck: (autoCheck) => set({ autoCheck }),
       dismiss: () => set((s) => ({ dialogOpen: false, dismissedVersion: s.available?.version ?? s.dismissedVersion })),
       openDialog: () => set({ dialogOpen: true }),
       check: async (manual) => {
-        const { repo, checking, dismissedVersion } = get();
+        const repo = OFFICIAL_UPDATE_REPO;
+        const { checking, dismissedVersion } = get();
+        if (get().repo !== repo) set({ repo });
         if (checking) return "latest";
         if (!isValidRepo(repo)) {
           if (manual) set({ error: i18n.t("settings:updates.needRepo") });
           return "no-repo";
         }
-        set({ checking: true, error: null });
+        set({ checking: true, error: null, repo });
         try {
           const [release, installed] = await Promise.all([
             fetchLatestRelease(repo),
@@ -79,8 +82,13 @@ export const useUpdateStore = create<UpdateState>()(
     }),
     {
       name: "app-update-storage",
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<UpdateState>),
+        repo: OFFICIAL_UPDATE_REPO,
+      }),
       partialize: (s) => ({
-        repo: s.repo,
+        repo: OFFICIAL_UPDATE_REPO,
         autoCheck: s.autoCheck,
         lastCheckedAt: s.lastCheckedAt,
         dismissedVersion: s.dismissedVersion,

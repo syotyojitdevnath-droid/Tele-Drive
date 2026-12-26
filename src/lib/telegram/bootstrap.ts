@@ -146,6 +146,11 @@ async function bootstrapTeleDriveInner(
     useFileStore.getState().setFiles(filterDeletedMessages(channelId, cached));
     useFileStore.getState().setBootstrapComplete(true);
     onStatusChange?.(i18n.t("messages:bootstrap.status.indexIncomplete"));
+    // The index could not be read in full. The bytes are still in the channel,
+    // so rebuild the listing from those messages instead of showing an empty drive.
+    void import("../storage/channelReconcile")
+      .then(({ reconcileChannelFiles }) => reconcileChannelFiles(channelId))
+      .catch((err) => logger.warn("[bootstrap] channel reconcile failed:", err));
     scheduleIndexRetry(channelId, onStatusChange);
     return channelId;
   }
@@ -314,6 +319,10 @@ async function bootstrapTeleDriveInner(
     state: `BOOTSTRAP: Starting orphan scan for channelId=${channelId}`,
   }).catch(() => {});
   try {
+    await import("../storage/channelReconcile")
+      .then(({ reconcileChannelFiles }) => reconcileChannelFiles(channelId))
+      .catch((err) => logger.warn("[bootstrap] channel reconcile failed:", err));
+
     let recentMessages: any[] = [];
     try {
       recentMessages = await withTimeout(
@@ -336,7 +345,6 @@ async function bootstrapTeleDriveInner(
 
     // Read current files from store
     const currentFiles = useFileStore.getState().files;
-    const indexHighWater = useFileStore.getState().lastIndexMsgId;
     const indexedMsgIds = new Set(
       currentFiles
         .map((f) => Number(f.messageId))
@@ -352,12 +360,6 @@ async function bootstrapTeleDriveInner(
       const msgId = Number(msg.id);
       // Skip if already in the index
       if (indexedMsgIds.has(msgId)) continue;
-
-      // Telegram ids increase monotonically. A file message older than the
-      // newest index chunk was already visible when the current index was
-      // written; its absence is an intentional permanent deletion, not a
-      // failed index save. Recovering it would resurrect deleted files.
-      if (indexHighWater > 0 && msgId < indexHighWater) continue;
 
       // Only care about document media (uploaded files)
       const media = (msg as any).media;
@@ -697,19 +699,9 @@ async function mergeBackupManifestSync(
     return { files: existingFiles, changed: false };
   }
 
-  // A completed index is authoritative for everything written before its
-  // newest chunk. Manifest entries older than that high-water mark are either
-  // already in the index or were deleted; re-adding them resurrects deleted
-  // backups. When discovery is incomplete, or the index is empty, the manifest
-  // is the only durable source and all entries are considered.
-  const store = useFileStore.getState();
-  const indexHighWater = store.lastIndexMsgId;
-  const eligibleFromManifest =
-    store.indexLoadState === "ready" && indexHighWater > 0
-      ? visibleFromManifest.filter(
-          (f) => Number(f.messageId) > indexHighWater,
-        )
-      : visibleFromManifest;
+  // The index high-water is not proof that an older manifest entry was deleted.
+  // Tombstones already removed permanent deletes. Everything else is kept.
+  const eligibleFromManifest = visibleFromManifest;
 
   // 3. dedupeByMessageId against existing files (the index version wins
   // on conflicts because it may carry richer metadata, e.g. an updated

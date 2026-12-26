@@ -87,7 +87,14 @@ export interface PassArgs {
   isCancelled?: () => boolean;
 }
 
-/** Exponential backoff for failed uploads: 1 min, 2 min, 4 min … capped at 1 hour. */
+/** How long one catalog save may block a pass. The upload loop does not wait on it. */
+const CATALOG_CONFIRM_TIMEOUT_MS = 12_000;
+/** After a timed-out catalog save, try again soon. A manual refresh is not required. */
+const CATALOG_RETRY_DELAY_MS = 2_000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 export function retryBackoffMs(attempts: number): number {
   const base = 60_000 * 2 ** Math.max(0, attempts - 1);
   return Math.min(base, 60 * 60_000);
@@ -188,12 +195,31 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
   // Uploads that finished but are not yet confirmed in the catalog. They stay "uploading" until
   // `flushCatalog` succeeds, so a crash in between leaves them recoverable, never "uploaded".
   const awaiting: SyncJob[] = [];
-  const flushCatalog = async (): Promise<void> => {
-    if (awaiting.length === 0) return;
-    const batch = awaiting.splice(0, awaiting.length);
+  let confirmChain: Promise<void> = Promise.resolve();
+
+  const confirmBatch = async (batch: SyncJob[]): Promise<void> => {
+    if (batch.length === 0) return;
     try {
-      if (uploader.confirmCatalog) await uploader.confirmCatalog(pair);
+      if (uploader.confirmCatalog) {
+        const confirm = uploader.confirmCatalog(pair);
+        confirm.catch(() => {});
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            confirm,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error("catalog confirm timed out")),
+                CATALOG_CONFIRM_TIMEOUT_MS,
+              );
+            }),
+          ]);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
       for (const job of batch) {
+        if (queue.get(job.key)?.status !== "uploading") continue;
         queue.markUploaded(job.key);
         queue.remove(job.key);
         upsertManifest(args.manifest, {
@@ -207,12 +233,24 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const delay = message.includes("timed out") ? CATALOG_RETRY_DELAY_MS : retryBackoffMs(1);
       for (const job of batch) {
+        if (queue.get(job.key)?.status !== "uploading") continue;
         const attempts = queue.get(job.key)?.attempts ?? 1;
-        queue.markFailed(job.key, `catalog: ${message}`, now() + retryBackoffMs(attempts));
+        queue.markFailed(
+          job.key,
+          `catalog: ${message}`,
+          now() + (message.includes("timed out") ? delay : retryBackoffMs(attempts)),
+        );
         report.failed++;
       }
     }
+  };
+
+  const scheduleConfirm = (): void => {
+    if (awaiting.length === 0) return;
+    const batch = awaiting.splice(0, awaiting.length);
+    confirmChain = confirmChain.then(() => confirmBatch(batch), () => confirmBatch(batch));
   };
 
   let uploadsThisPass = 0;
@@ -232,7 +270,7 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
           signal: args.signal,
         });
         awaiting.push(job);
-        if (awaiting.length >= batchSize) await flushCatalog();
+        if (awaiting.length >= batchSize) scheduleConfirm();
       } catch (err) {
         if (args.signal?.aborted) {
           queue.release(job.key);
@@ -253,7 +291,15 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
       }
     }
   } finally {
-    await flushCatalog();
+    scheduleConfirm();
+    // Uploads already moved on. Wait for the catalog chain, but never longer than one
+    // extra confirm, so the last file cannot sit on a flood-wait for the whole index.
+    await Promise.race([confirmChain, sleep(CATALOG_CONFIRM_TIMEOUT_MS)]);
+    for (const job of queue.toJSON()) {
+      if (job.pairId !== pair.id || job.status !== "uploading") continue;
+      queue.markFailed(job.key, "catalog: catalog confirm timed out", now() + CATALOG_RETRY_DELAY_MS);
+      report.failed++;
+    }
   }
   return report;
 }

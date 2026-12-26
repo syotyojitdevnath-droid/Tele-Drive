@@ -59,9 +59,14 @@ export function appendMissing(base: TeleFile[], extra: TeleFile[]): TeleFile[] {
 }
 
 /**
- * Apply a remote index without dropping uploads the index has not seen yet.
- * A file already observed in an earlier index, including the newest one, is
- * not put back when this snapshot omits it.
+ * Apply a remote index without dropping files this device has that Telegram's
+ * index has never confirmed.
+ *
+ * A shorter remote list is not proof that those files were deleted. Deletion
+ * is accepted only for keys that were already present in an earlier confirmed
+ * index (`previouslyIndexedKeys`) and are absent now. Anything else — a file
+ * recovered from channel history, or an upload whose catalog save has not
+ * landed — stays.
  */
 export function mergeRemotePreservingUnindexedTail(
   remote: TeleFile[],
@@ -71,11 +76,6 @@ export function mergeRemotePreservingUnindexedTail(
     previouslyIndexedKeys?: ReadonlySet<string> | null;
   } = {},
 ): TeleFile[] {
-  let remoteMax = 0;
-  for (const file of remote) {
-    const id = Number(file.messageId);
-    if (Number.isFinite(id) && id > remoteMax) remoteMax = id;
-  }
   const out = remote.slice();
   const seen = new Set(remote.map(fileSnapshotKey));
   const prior = options.previouslyIndexedKeys ?? null;
@@ -83,8 +83,6 @@ export function mergeRemotePreservingUnindexedTail(
     const key = fileSnapshotKey(file);
     if (seen.has(key)) continue;
     if (prior?.has(key)) continue;
-    const id = Number(file.messageId);
-    if (!Number.isFinite(id) || id <= remoteMax) continue;
     seen.add(key);
     out.push(file);
   }

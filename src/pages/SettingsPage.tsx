@@ -2,7 +2,7 @@ import { useState } from "react";
 import { logger } from "@/lib/logger";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ChevronRight, Smartphone, Eye, HardDrive, Info, Languages, Lock, SlidersHorizontal, Palette, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronRight, Smartphone, Eye, HardDrive, Info, Languages, Lock, SlidersHorizontal, Palette, RefreshCw, Download } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isDesktopStartupSupported } from "@/lib/runtime/desktopStartup";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,10 @@ import StorageSection from "@/components/settings/StorageSection";
 import FolderSyncPanel from "@/components/folderSync/FolderSyncPanel";
 import SecuritySection from "@/components/settings/SecuritySection";
 import AboutSection from "@/components/settings/AboutSection";
+import DownloadsSection from "@/components/settings/DownloadsSection";
 import RecoveryDialog from "@/components/settings/RecoveryDialog";
 
-type SectionType = "account" | "folderSync" | "security" | "general" | "appearance" | "customize" | "language" | "storage" | "updates" | "about";
+type SectionType = "account" | "folderSync" | "security" | "general" | "appearance" | "customize" | "language" | "downloads" | "storage" | "updates" | "about";
 
 export default function SettingsPage() {
   const { t } = useTranslation("settings");
@@ -79,6 +80,12 @@ export default function SettingsPage() {
       component: LanguageSection,
     },
     {
+      id: "downloads" as const,
+      label: t("nav.downloads", "Downloads"),
+      icon: Download,
+      component: DownloadsSection,
+    },
+    {
       id: "storage" as const,
       label: t("nav.storage"),
       icon: HardDrive,
@@ -96,6 +103,19 @@ export default function SettingsPage() {
       icon: Info,
       component: AboutSection,
     },
+  ];
+
+  const groups: { title: string; ids: SectionType[] }[] = [
+    { title: t("groups.account", "Account"), ids: ["account"] },
+    { title: t("groups.sync", "Sync & Backup"), ids: ["folderSync"] },
+    { title: t("groups.security", "Security & Privacy"), ids: ["security"] },
+    {
+      title: t("groups.personalization", "Personalization"),
+      ids: ["appearance", "customize", "language", "general"],
+    },
+    { title: t("groups.downloads", "Downloads"), ids: ["downloads"] },
+    { title: t("groups.storage", "Storage & Maintenance"), ids: ["storage", "updates"] },
+    { title: t("groups.information", "Information"), ids: ["about"] },
   ];
 
   const ActiveComponent = sections.find((s) => s.id === activeSection)?.component || TelegramAccountSection;
@@ -214,32 +234,48 @@ export default function SettingsPage() {
         {/* Desktop Split View: Nav List */}
         {(!isMobile || !mobileShowContent) && (
           <aside className="w-full md:w-64 shrink-0 overflow-y-auto px-3 py-2 pb-[max(var(--safe-area-bottom,1.5rem),1.5rem)] md:pb-2 flex flex-col justify-between">
-            <div className="space-y-1">
-              {sections.map((sec) => {
-                const Icon = sec.icon;
-                const isSelected = activeSection === sec.id;
+            <div className="space-y-5">
+              {groups.map((group) => {
+                const items = group.ids
+                  .map((id) => sections.find((section) => section.id === id))
+                  .filter((section): section is (typeof sections)[number] => Boolean(section));
+                if (items.length === 0) return null;
                 return (
-                  <button
-                    key={sec.id}
-                    onClick={() => (isMobile ? handleMobileSelect(sec.id) : setActiveSection(sec.id))}
-                    className={`w-full flex items-center justify-between gap-3.5 px-4 h-12 md:h-10 rounded-2xl md:rounded-full text-sm font-medium transition-colors text-left cursor-pointer ${
-                      isSelected && !isMobile
-                        ? "bg-[color:var(--c-C2E7FF)] dark:bg-[color:var(--c-004A77)]/60 text-[color:var(--c-001D35)] dark:text-[color:var(--c-C2E7FF)] font-semibold"
-                        : "text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] hover:bg-[color:var(--c-F0F4F9)] dark:hover:bg-white/[0.04] active:bg-[color:var(--c-F0F4F9)] dark:active:bg-white/[0.06] hover:text-[color:var(--c-1F1F1F)] dark:hover:text-[color:var(--c-E3E3E3)]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <Icon className={`h-5 w-5 md:h-4.5 md:w-4.5 shrink-0 ${isSelected && !isMobile ? "text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)]" : "text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]"}`} />
-                      <span className="truncate">{sec.label}</span>
+                  <div key={group.title} className="space-y-1">
+                    <div className="px-4 pt-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-[color:var(--c-747775)] dark:text-[color:var(--c-9AA0A6)]">
+                      {group.title}
                     </div>
-                    <ChevronRight className="h-4 w-4 text-[color:var(--c-747775)]/60 dark:text-[color:var(--c-9AA0A6)]/60 shrink-0 md:hidden" />
-                  </button>
+                    {items.map((sec) => {
+                      const Icon = sec.icon;
+                      const isSelected = activeSection === sec.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          onClick={() => (isMobile ? handleMobileSelect(sec.id) : setActiveSection(sec.id))}
+                          className={`w-full flex items-center justify-between gap-3.5 px-4 h-12 md:h-10 rounded-2xl md:rounded-full text-sm font-medium transition-colors text-left cursor-pointer ${
+                            isSelected && !isMobile
+                              ? "bg-[color:var(--c-C2E7FF)] dark:bg-[color:var(--c-004A77)]/60 text-[color:var(--c-001D35)] dark:text-[color:var(--c-C2E7FF)] font-semibold"
+                              : "text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] hover:bg-[color:var(--c-F0F4F9)] dark:hover:bg-white/[0.04] active:bg-[color:var(--c-F0F4F9)] dark:active:bg-white/[0.06] hover:text-[color:var(--c-1F1F1F)] dark:hover:text-[color:var(--c-E3E3E3)]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <Icon className={`h-5 w-5 md:h-4.5 md:w-4.5 shrink-0 ${isSelected && !isMobile ? "text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)]" : "text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]"}`} />
+                            <span className="truncate">{sec.label}</span>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-[color:var(--c-747775)]/60 dark:text-[color:var(--c-9AA0A6)]/60 shrink-0 md:hidden" />
+                        </button>
+                      );
+                    })}
+                  </div>
                 );
               })}
             </div>
 
             {/* Logout button pinned to bottom of sidebar */}
-            <div className="pt-4 border-t border-slate-200/60 dark:border-white/[0.04] mb-2">
+            <div className="pt-4 mt-2 border-t border-slate-200/60 dark:border-white/[0.04] mb-2 space-y-1">
+              <div className="px-4 text-[0.6875rem] font-semibold uppercase tracking-wide text-[color:var(--c-747775)] dark:text-[color:var(--c-9AA0A6)]">
+                {t("groups.accountActions", "Account Actions")}
+              </div>
               <button
                 onClick={() => setLogoutDialogOpen(true)}
                 className="w-full flex items-center gap-3.5 px-4 h-12 md:h-10 rounded-2xl md:rounded-full text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors text-left cursor-pointer"

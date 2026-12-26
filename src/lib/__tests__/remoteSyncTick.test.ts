@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTeleFile } from "../backup/__tests__/helpers";
 import { useFileStore } from "../../stores/fileStore";
 import { setFolderSyncPassActive } from "../folderSync/activity";
+import { rememberIndexedKeys, resetIndexedKeysForTests } from "../storage/indexedKeys";
 
 const h = vi.hoisted(() => ({
   revision: false,
@@ -53,6 +54,7 @@ beforeEach(() => {
   h.incrementalCalls = 0;
   h.outcomeOptions = [];
   setFolderSyncPassActive(false);
+  resetIndexedKeysForTests();
   useFileStore.setState({
     files: [],
     indexLoadState: "ready",
@@ -114,6 +116,9 @@ describe("remote sync tick", () => {
       folderPath: "/Docs",
     });
     useFileStore.setState({ files: [stale] });
+    // Bootstrap records the index that was just loaded. A later complete epoch
+    // can drop those keys. A file that was never in an index stays.
+    rememberIndexedKeys(CHANNEL, [stale]);
     h.incremental = { files: [fresh], highestMsgId: 70 };
     h.outcome = { status: "ready", files: [fresh], savedAt: 2 };
 

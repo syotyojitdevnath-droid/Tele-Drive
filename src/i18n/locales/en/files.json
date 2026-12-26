@@ -7,8 +7,8 @@
     "availableOffline": "Available offline",
     "rename": "Rename",
     "moveTo": "Move to",
-    "addStar": "Add star",
-    "removeStar": "Remove star",
+    "addStar": "Add to favorites",
+    "removeStar": "Remove from favorites",
     "archive": "Archive",
     "unarchive": "Unarchive",
     "restore": "Restore",
@@ -52,7 +52,7 @@
       }
     },
     "header": {
-      "starred": "Starred",
+      "starred": "Favorites",
       "recent": "Recent",
       "trash": "Trash",
       "archived": "Archived",
@@ -72,8 +72,8 @@
         "subtitle": "Upload files or create folders to get started."
       },
       "starred": {
-        "title": "No starred files",
-        "subtitle": "Add stars to files you want to find easily later."
+        "title": "No favorites yet",
+        "subtitle": "Add files you want to find easily later."
       },
       "recent": {
         "title": "No recent files",
@@ -144,8 +144,8 @@
       "downloadSelected": "Download selected"
     },
     "mobileMenu": {
-      "addToStarred": "Add to Starred",
-      "removeFromStarred": "Remove from Starred"
+      "addToStarred": "Add to Favorites",
+      "removeFromStarred": "Remove from Favorites"
     },
     "dialogs": {
       "cancel": "Cancel",
@@ -196,9 +196,9 @@
       "failed": "Failed to rename"
     },
     "star": {
-      "added": "Added to Starred",
-      "removed": "Removed from Starred",
-      "failed": "Failed to update star"
+      "added": "Added to Favorites",
+      "removed": "Removed from Favorites",
+      "failed": "Failed to update favorite"
     },
     "trash": {
       "moved": "Moved \"{{name}}\" to Trash",
@@ -235,9 +235,9 @@
       "archived_one": "Archived {{count}} item",
       "archived_other": "Archived {{count}} items",
       "archiveFailed": "Failed to archive items",
-      "starred_one": "Starred {{count}} item",
-      "starred_other": "Starred {{count}} items",
-      "starFailed": "Failed to star items",
+      "starred_one": "Added {{count}} item to Favorites",
+      "starred_other": "Added {{count}} items to Favorites",
+      "starFailed": "Failed to update favorites",
       "unarchived_one": "Moved {{count}} item back to My Drive",
       "unarchived_other": "Moved {{count}} items back to My Drive",
       "unarchiveFailed": "Failed to unarchive items"

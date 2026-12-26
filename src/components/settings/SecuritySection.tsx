@@ -7,8 +7,10 @@ import {
   ChevronDown,
   Check,
   Info,
+  EyeOff,
 } from "lucide-react";
 import { useAppLockStore } from "@/stores/appLockStore";
+import { readBackgroundLock, writeBackgroundLock } from "@/lib/secure/backgroundLock";
 import { ChangePasscodeDialog } from "./ChangePasscodeDialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +37,7 @@ export default function SecuritySection() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [passcodeFormat, setPasscodeFormat] = useState<"pin" | "alphanumeric">("pin");
+  const [backgroundLock, setBackgroundLock] = useState(readBackgroundLock);
 
   const handleToggleEnable = async () => {
     if (enabled) {
@@ -122,6 +125,43 @@ export default function SecuritySection() {
             className={cn(
               "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[color:var(--c-surface)] shadow-sm ring-0 transition duration-200 ease-in-out",
               enabled ? "translate-x-5" : "translate-x-0"
+            )}
+          />
+        </button>
+      </div>
+
+      <div className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0C0D0F)] shadow-xs flex items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <EyeOff className="h-4 w-4" />
+            {t("security.backgroundLock", "Background Lock")}
+          </div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            {t(
+              "security.backgroundLockDesc",
+              "Hide app content when TeleDrive runs in the background. Uploads, downloads, and Folder Sync keep running.",
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={backgroundLock}
+          aria-label={t("security.backgroundLock", "Background Lock")}
+          onClick={() => {
+            const next = !backgroundLock;
+            setBackgroundLock(next);
+            writeBackgroundLock(next);
+          }}
+          className={cn(
+            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden",
+            backgroundLock ? "bg-[color:var(--c-0B57D0)]" : "bg-slate-300 dark:bg-white/20"
+          )}
+        >
+          <span
+            className={cn(
+              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[color:var(--c-surface)] shadow-sm ring-0 transition duration-200 ease-in-out",
+              backgroundLock ? "translate-x-5" : "translate-x-0"
             )}
           />
         </button>
