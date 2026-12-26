@@ -1,89 +1,110 @@
 # TeleDrive
 
-Personal cloud storage on a private Telegram channel.  
+Your files, in a private Telegram channel, arranged like a drive.
+
 Customized and maintained by **Syotyojit Dev Nath Ovi**.
 
 <p align="center">
-  <img src="./docs/teledrive-tee.jpg" alt="Black TeleDrive t-shirt with the T mark" width="720">
+  <img src="./docs/logo.png" alt="TeleDrive" width="96">
 </p>
 
-Android, Windows, Linux, and macOS. Built with Tauri v2, React 19, and TypeScript. Files stay in your own Telegram account. There is no TeleDrive server.
+TeleDrive is a cross-platform app for Android, Windows, Linux, and macOS. It is built with Tauri v2, React 19, and TypeScript. There is no TeleDrive account and no TeleDrive server. You sign in with your own Telegram account, and the files live in a private channel on that account. A local index on the device keeps browsing and search fast, including when you are offline.
 
-## Features
+## Drive
 
-| | |
-|---|---|
-| Private drive | A private Telegram channel is the storage. The app keeps a local index so browsing and search stay fast. |
-| Folder Sync | One-way copy of a phone folder into TeleDrive. New and changed files upload. Deleting a file on the phone does not delete it from Telegram. |
-| Image viewer | One tap opens an image. A blurred thumbnail shows first, the full image streams in, and neighbours are prefetched. Swipe, pinch, and double-tap to zoom. |
-| Video | One tap opens a video. Folder cards show a preview frame. |
-| App lock | Fingerprint or face lock on Android and iOS, in Settings → Security & App Lock. |
-| Customize | Text size, light and dark colors, folder card size, and file preview size. Each option has a Reset. Saved on the device. |
-| Updates | The app checks GitHub Releases and shows a notice when a newer version exists. |
-| Languages | English and বাংলা. |
+- **My Drive, folders, and uploads.** Create folders, upload files, or upload a whole folder. On the desktop you can also drop files onto the window.
+- **Recent, Favorites, Archived, Trash, and Backups.** The sidebar keeps everyday places separate from things you have set aside.
+- **Search.** Search from the top bar. `/` or Ctrl/Cmd+F focuses the search field.
+- **Several devices.** The index syncs, so a change made on one signed-in device can show up on another.
+- **Offline.** A banner tells you when the device is offline. Files you have already opened can still be previewed. Files that were never saved on the device need a connection.
 
-## Run locally
+## Files
 
-```bash
-npm install
-npm run dev          # web preview
-npm run tauri dev    # desktop app
-```
+- Rename, move to Trash, restore, or delete permanently.
+- Favorites and archive keep a long drive usable.
+- File details show size, type, and location.
+- Previous versions are kept where a file was uploaded again, so an older copy can still be opened.
+- Downloads can be kept on the device. Storage settings show what this device is holding and let you refresh that view.
 
-## Build the Android APK
+## Preview
 
-1. Create a GitHub repository and push this project.
-2. **One-time signing key.** Every release must be signed with the same key, or installed copies cannot be updated. Run once on any computer with Java:
+A tap or click opens the file in place.
 
-   ```bash
-   keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey \
-     -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-   base64 -w0 debug.keystore      # macOS: base64 -i debug.keystore
-   ```
+- **Images.** The blurred thumbnail appears first, then the full image. Nearby images are fetched ahead of time. Swipe or use the arrow keys to move between them. Pinch, scroll, or double-tap to zoom. Swipe down or press Esc to close.
+- **Video.** A single tap opens a video. Cards in a folder show a frame from the video, so you can tell clips apart before opening them.
+- **PDF.** Read a PDF in the app, or hand it to the system viewer.
+- **Code and text.** Preview source, turn wrapping on or off, change the font size, copy the text, and edit supported text files.
+- **Spreadsheets and data.** CSV can be shown as a table. JSON can be formatted before you read it.
+- **Archives.** Open an archive and look through what is inside.
 
-   Copy the output into a repository secret named `ANDROID_DEBUG_KEYSTORE_BASE64`. Keep `debug.keystore` somewhere safe and outside the repository.
-3. Actions → **Build Android APK** → Run workflow (type `debug`). The APK is in the run's Artifacts.
-
-Local build commands and signing notes are in [BUILD_GUIDE.md](./BUILD_GUIDE.md).
-
-## Publish an update
-
-1. Change the version everywhere it is written. The list is in [BUILD_GUIDE.md](./BUILD_GUIDE.md#bumping-the-version). Then run:
-
-   ```bash
-   node scripts/version-check.cjs
-   ```
-
-2. Commit, tag, and push:
-
-   ```bash
-   git tag v0.2.0 && git push origin v0.2.0
-   ```
-
-   The workflow refuses to build when the tag and the project version differ. Otherwise it builds the APK and publishes a GitHub Release with `teledrive.apk` attached.
-3. The official update repository is `syotyojitdevnath-droid/Tele-Drive`. The app checks at launch, when it returns to the foreground, and every few hours while it is open.
-
-A phone cannot be notified while the app is fully closed without a push server.
+Very large text previews stop after the first part of the file and say so, instead of trying to load everything into the window.
 
 ## Folder Sync
 
-Open **Folder Sync** from Drive navigation or Settings, then **Add folder**. Choose a phone folder and a TeleDrive destination.
+Folder Sync copies a folder from the phone or computer into a TeleDrive folder. It is one way.
 
-- New and changed files are copied, and the folder structure is kept. Removing a pair only stops future syncing.
-- A running upload continues when you leave TeleDrive or lock the phone. Android also checks folders about once an hour. Removing TeleDrive from the recent apps list stops it until you open it again.
-- Choose the folder with Android's folder picker. TeleDrive can read only that folder and never changes it.
-- Folder Sync uploads are not end-to-end encrypted in this version, the same as other uploads.
+- New and changed files are uploaded. The folder structure is kept.
+- Deleting a file on the device does not delete it from TeleDrive or from Telegram. TeleDrive does not change the folder on the device.
+- On Android you pick the folder with the system picker. TeleDrive can read only that folder. The whole storage root and the Download folder itself cannot be selected. Pick a folder inside them.
+- A pair is checked when TeleDrive starts, about every five minutes while it is open, and when you press Sync now.
+- An upload that has already started keeps going if you leave the app or lock the phone. Android also looks at the folders about once an hour. Swiping TeleDrive away in the recent-apps list stops that until you open the app again.
+- You can pause, retry, or remove a pair. Removing a pair stops future copying. It does not delete what was already uploaded.
+- The same file is not uploaded twice from overlapping folders. Two pairs cannot share the same destination.
+- These uploads are not end-to-end encrypted in this version. That matches other ordinary uploads.
 
-Limits are listed in [BUILD_GUIDE.md](./BUILD_GUIDE.md#folder-sync-permissions-and-background-behaviour).
+On a desktop computer, General settings can start TeleDrive when you sign in, or start it hidden in the system tray, so a sync can keep running without opening the window first.
 
-## Colors and text size
+## Security and privacy
 
-Colors and font sizes use CSS variables so the Customize page can change them. After adding classes like `bg-[#abc123]` or `text-[11px]`, run `python3 scripts/apply-brand-vars.py`.
+- **Sign-in.** Phone number and code, or a QR code. Email confirmation and Telegram two-step verification are handled when Telegram asks for them.
+- **App lock.** Optional. Unlock with fingerprint, face, Touch ID, Windows Hello, or the device password. Or use a TeleDrive PIN of 4 to 6 digits, or a passphrase.
+- **Auto-lock.** Immediately when the window is minimized, or after 1 minute, 5 minutes, 15 minutes, or 1 hour. It can also be set to never, so only a manual lock applies.
+- **Manual lock.** Cmd+L on macOS, Ctrl+L on Windows and Linux.
+- **Privacy shield.** Hides the window contents in Mission Control, Alt-Tab, and the mobile recent-apps list.
+- **Forgotten passcode.** TeleDrive cannot recover it. Resetting the lock signs this device out. Files already stored in Telegram stay where they are.
+- **Encryption.** Optional zero-knowledge encryption encrypts files on the device with AES-256-GCM before they are uploaded. The passphrase is not sent to a TeleDrive server. If you lose it, those encrypted files cannot be unlocked. Folder Sync does not use this encryption.
 
-## License
+## Make it yours
 
-Copyright © 2026 **Syotyojit Dev Nath Ovi** for the customizations and maintenance of this repository.
+- **Appearance.** Light, dark, or follow the system.
+- **Customize.** Text size from small to extra large. Folder cards and file thumbnails can be small, medium, or large. Primary color, both backgrounds, and both text colors can be changed. Every control has its own Reset, and the page can reset everything.
+- These choices are saved on the device. They apply immediately.
+- **Language.** English and বাংলা. The choice is remembered. The page language follows it.
 
-The program is free software under the **GNU General Public License, version 3 or any later version**. See [LICENSE](./LICENSE). That file is the GPL itself and is not replaced.
+## Updates
 
-This project is based on the open-source TeleDrive application. The upstream work and the combined program stay under GPL-3.0-or-later. Third-party libraries keep their own licenses. This copyright line covers Syotyojit Dev Nath Ovi's own changes. It does not claim ownership of code he did not write.
+The app checks GitHub Releases for `syotyojitdevnath-droid/Tele-Drive` when it opens, when it comes back to the foreground, and every few hours while it is open. A dialog names the new version. The check does not run while the app is fully closed, because there is no push server.
+
+## Run it
+
+```bash
+npm install
+npm run dev          # browser preview
+npm run tauri dev    # desktop window
+```
+
+## Android build
+
+Releases have to be signed with the same key, or an installed copy cannot be updated. Create that key once, on any computer with Java:
+
+```bash
+keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey \
+  -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+base64 -w0 debug.keystore      # macOS: base64 -i debug.keystore
+```
+
+Put the output in a repository secret named `ANDROID_DEBUG_KEYSTORE_BASE64`. Keep the keystore outside the repository. Then run **Build Android APK** from Actions and type `debug`. The APK is attached to that run.
+
+The version has to match in every place it is written. The list is in [BUILD_GUIDE.md](./BUILD_GUIDE.md#bumping-the-version). Check it with:
+
+```bash
+node scripts/version-check.cjs
+```
+
+Tag the same version and push the tag when you want a published build. If the tag and the project version differ, the workflow stops.
+
+More on signing, desktop bundles, and Folder Sync limits is in [BUILD_GUIDE.md](./BUILD_GUIDE.md).
+
+## For people changing the interface
+
+Colors and type sizes come from CSS variables, so Customize can change them. If you add a hard-coded color or size such as `bg-[#abc123]` or `text-[11px]`, run `python3 scripts/apply-brand-vars.py` before you commit.
