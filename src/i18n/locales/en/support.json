@@ -1,24 +1,24 @@
 {
   "starPrompt": {
-    "title": "Enjoying TeleDrive? ✨",
-    "description": "If TeleDrive has saved you time or storage costs, leaving a ⭐ on GitHub helps more people discover it and keeps the project alive.",
-    "starButton": "⭐ Star on GitHub",
-    "maybeLater": "Maybe later",
-    "dontAskAgain": "Don't ask again"
+    "title": "Make TeleDrive Better Together 🌟",
+    "description": "Finding TeleDrive useful? A GitHub star helps others discover the project and encourages continued development.",
+    "starButton": "🌟 Support TeleDrive on GitHub",
+    "maybeLater": "Not right now",
+    "dontAskAgain": "Hide this reminder"
   },
   "whatsNew": {
-    "title": "What's New in TeleDrive",
-    "badge": "v{{version}}",
+    "title": "Explore the Latest TeleDrive Improvements",
+    "badge": "Version {{version}}",
     "features": [
-      "Resilient Multi-Account Vault — Auto-generated per-account vault storage isolated cleanly across sessions & devices",
-      "Resumable >2/4 GB Multi-Segment Transfers — Checkpoint resume, auto-splitting & SHA-256 zero-upload deduplication",
-      "Instant Cold Boot & 3x Pipelined Streaming — Non-blocking IndexedDB cache, Catalog v3 & parallel MTProto downloads",
-      "Universal Previews & Grid Thumbnails — Native DOCX, ODT, RTF, EPUB, XLSX/ODS, PPTX/ODP, ZIP/TAR, HTML & PDF/video thumbnails",
-      "Refined Cross-Platform Sync — Hardened Tauri v2 performance & full parity across all 11 languages"
+      "Separate Account Vaults — Each Telegram account keeps its own organized storage space across sessions and devices",
+      "Reliable Large File Transfers — Resume interrupted transfers, split oversized files automatically, and avoid duplicate uploads with SHA-256 checks",
+      "Quicker App Startup and Streaming — Cached catalog data and parallel downloads help files become available sooner",
+      "More File Types at a Glance — Preview documents, spreadsheets, presentations, archives, PDFs, and video thumbnails inside the app",
+      "Smoother Device Experience — Updated Tauri v2 integration improves consistency across supported desktop and mobile platforms"
     ],
-    "starCta": "Love the update? Give us a ⭐",
-    "starButton": "⭐ Star on GitHub",
-    "close": "Close",
-    "subtitle": "Highlights in TeleDrive v0.1.4"
+    "starCta": "If this release helps, consider starring TeleDrive on GitHub.",
+    "starButton": "🌟 Star the Project",
+    "close": "Got it",
+    "subtitle": "A look at the changes in TeleDrive {{version}}"
   }
 }
