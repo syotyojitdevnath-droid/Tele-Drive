@@ -39,7 +39,7 @@ function releaseFromApi(data: GitHubRelease, repo: string): ReleaseInfo {
   return {
     version: version.replace(/^v/i, ""),
     notes: (data.body || "").trim(),
-    pageUrl: data.html_url || \`https://github.com/\${repo}/releases/latest\`,
+    pageUrl: data.html_url || `https://github.com/${repo}/releases/latest`,
     apkUrl: apk?.browser_download_url ?? null,
   };
 }
@@ -49,11 +49,11 @@ function releaseFromApi(data: GitHubRelease, repo: string): ReleaseInfo {
  * Releases Atom feed is used as a fallback for 403/429, 5xx and network errors.
  */
 async function fetchLatestReleaseFromFeed(repo: string, signal?: AbortSignal): Promise<ReleaseInfo> {
-  const response = await fetch(\`https://github.com/\${repo}/releases.atom\`, {
+  const response = await fetch(`https://github.com/${repo}/releases.atom`, {
     headers: { Accept: "application/atom+xml, application/xml, text/xml" },
     signal,
   });
-  if (!response.ok) throw new Error(\`feed:\${response.status}\`);
+  if (!response.ok) throw new Error(`feed:${response.status}`);
 
   const xml = await response.text();
   const entry = xml.match(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/i)?.[1];
@@ -72,7 +72,7 @@ async function fetchLatestReleaseFromFeed(repo: string, signal?: AbortSignal): P
 
   // The TeleDrive release workflow publishes its APK with this stable filename.
   const apkUrl = tag
-    ? \`https://github.com/\${repo}/releases/download/\${tag}/teledrive.apk\`
+    ? `https://github.com/${repo}/releases/download/${tag}/teledrive.apk`
     : null;
 
   return { version, notes: "", pageUrl, apkUrl };
@@ -83,7 +83,7 @@ export async function fetchLatestRelease(repo: string, signal?: AbortSignal): Pr
   let apiError: unknown;
 
   try {
-    const response = await fetch(\`https://api.github.com/repos/\${normalizedRepo}/releases/latest\`, {
+    const response = await fetch(`https://api.github.com/repos/${normalizedRepo}/releases/latest`, {
       headers: { Accept: "application/vnd.github+json" },
       signal,
     });
@@ -92,9 +92,9 @@ export async function fetchLatestRelease(repo: string, signal?: AbortSignal): Pr
     if (response.ok) return releaseFromApi(await response.json() as GitHubRelease, normalizedRepo);
 
     if (response.status !== 403 && response.status !== 429 && response.status < 500) {
-      throw new Error(\`server:\${response.status}\`);
+      throw new Error(`server:${response.status}`);
     }
-    apiError = new Error(\`server:\${response.status}\`);
+    apiError = new Error(`server:${response.status}`);
   } catch (error) {
     if (signal?.aborted) throw error;
     if (error instanceof Error && (error.message === "not_found" || /^server:4/.test(error.message))) {
