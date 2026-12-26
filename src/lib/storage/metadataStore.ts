@@ -1299,27 +1299,40 @@ export async function removeFile(channelId: string, fileId: string): Promise<Tel
 }
 
 /**
- * Deletes a specific message from the Telegram storage channel.
- * Used when permanently deleting uploaded files — removes the file data from Telegram.
- * Non-fatal if the message was already deleted.
+ * Deletes messages from the Telegram storage channel.
+ * Used when a file is removed from Trash. The channel itself is kept.
+ * Throws when Telegram does not accept the delete, so the caller can leave
+ * the file in Trash instead of pretending it is gone.
  */
+export async function deleteTelegramMessages(
+  channelId: string,
+  messageIds: number[]
+): Promise<void> {
+  const ids = [...new Set(messageIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0))];
+  if (ids.length === 0) return;
+  const client = getClient();
+  const peer = await resolveChannelInputPeer(channelId);
+  const CHUNK = 100;
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    await withTelegramRetry(
+      () =>
+        withTimeout(
+          client.deleteMessages(peer, chunk, { revoke: true }),
+          45_000,
+          "deleteMessages"
+        ),
+      "deleteMessages",
+      4
+    );
+  }
+}
+
 export async function deleteTelegramMessage(
   channelId: string,
   messageId: number
 ): Promise<void> {
-  if (!messageId || messageId === 0) return;
-  const client = getClient();
-  const peer = await resolveChannelInputPeer(channelId);
-  await withTelegramRetry(
-    () =>
-      withTimeout(
-        client.deleteMessages(peer, [messageId], { revoke: true }),
-        10_000,
-        "deleteMessages"
-      ),
-    "deleteMessages",
-    3
-  );
+  await deleteTelegramMessages(channelId, [messageId]);
 }
 
 /**

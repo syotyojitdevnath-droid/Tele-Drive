@@ -56,8 +56,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.1.10
-        CFBundleVersion: "0.1.10"
+        CFBundleShortVersionString: 0.1.11
+        CFBundleVersion: "0.1.11"
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryUsageDescription: "TeleDrive needs access to your photo library to upload pictures and videos to your cloud storage."

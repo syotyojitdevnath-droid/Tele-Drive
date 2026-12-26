@@ -2,6 +2,11 @@
 
 All notable changes to TeleDrive, newest first. Entries under **Unreleased** are not yet in a tagged release.
 
+## 0.1.11 — 26 December 2026
+
+### Fixed
+- Deleting a photo or video from Trash now removes that message from the Telegram channel before the file is dropped from the drive. If Telegram refuses the delete, the file stays in Trash.
+
 ## 0.1.10 — 26 December 2026
 
 ### Fixed

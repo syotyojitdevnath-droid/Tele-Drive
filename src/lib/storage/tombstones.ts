@@ -111,8 +111,11 @@ export function filterDeletedMessages(channelId: string, files: TeleFile[]): Tel
   const deleted = getDeletedMessageIds(channelId);
   if (deleted.size === 0) return files;
   return files.filter((file) => {
-    const messageId = Number(file.messageId);
-    return !(Number.isFinite(messageId) && messageId > 0 && deleted.has(messageId));
+    const ids = [
+      Number(file.messageId),
+      ...(file.segments ?? []).map((segment) => Number(segment.messageId)),
+    ];
+    return !ids.some((id) => Number.isFinite(id) && id > 0 && deleted.has(id));
   });
 }
 

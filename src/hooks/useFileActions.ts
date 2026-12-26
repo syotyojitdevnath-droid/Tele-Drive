@@ -2,7 +2,7 @@ import { getSecret, VAULT_KEY_CHANNEL_ID, channelIdKey } from "../lib/secure/vau
 import { logger } from "@/lib/logger";
 import { getErrorMessage } from "@/lib/utils";
 import {
-  deleteTelegramMessage,
+  deleteTelegramMessages,
   folderIdForPath,
   fullPathForFolder,
   findFoldersByPath,
@@ -229,26 +229,6 @@ function messageIdsToDelete(targets: TeleFile[], remaining: TeleFile[]): number[
   return [...new Set([...messageIdsFor(targets), ...versions])];
 }
 
-async function deleteRemoteResourcesForFiles(
-  channelId: string,
-  targets: TeleFile[],
-  logContext: string
-): Promise<void> {
-  await Promise.allSettled(targets.map((f) => removeOfflineCache(f.id)));
-  const msgIds = messageIdsToDelete(targets, useFileStore.getState().files);
-  if (msgIds.length === 0) return;
-  await Promise.allSettled(
-    msgIds.map((msgId) =>
-      deleteTelegramMessage(channelId, msgId).catch((err) => {
-        logger.warn(
-          `[${logContext}] Could not delete message ${msgId}:`,
-          err?.message || err
-        );
-      })
-    )
-  );
-}
-
 /** Remove durable manifest rows for backup files the user deleted. */
 async function forgetDeletedBackupEntries(
   channelId: string,
@@ -277,6 +257,14 @@ async function applyDeletion(
 ): Promise<void> {
   const messageIds = messageIdsToDelete(targets, remainingFiles);
   recordDeletedMessages(channelId, messageIds);
+  // Remove the bytes from the channel before the index forgets the file.
+  // A failed delete leaves the item in Trash instead of an empty promise.
+  try {
+    await deleteTelegramMessages(channelId, messageIds);
+  } catch (err) {
+    clearDeletedMessages(channelId, messageIds);
+    throw err;
+  }
   try {
     await applyOptimistic(channelId, remainingFiles, options);
   } catch (err) {
@@ -591,24 +579,14 @@ export function useFileActions() {
         active = allFiles.filter((f) => f.id !== fileId);
       }
 
-      toast.success(t("actions.delete.success"));
       await applyDeletion(channelId, active, targets, {
         eventType: "file.deleted",
         eventPayload: { fileId },
       });
+      toast.success(t("actions.delete.success"));
       void forgetDeletedBackupEntries(channelId, targets);
-
-      // After the index commits, asynchronously delete offline caches and
-      // Telegram messages in the background. If the index save had failed,
-      // applyOptimistic would have rolled back and we'd never reach here.
-      void (async () => {
-        try {
-          await deleteRemoteResourcesForFiles(channelId, targets, "deletePermanently");
-          logEvent({ type: "file.deleted.acknowledged", payload: { fileId } });
-        } catch (err) {
-          logger.error("[deletePermanently] Background deletion error:", err);
-        }
-      })();
+      void Promise.allSettled(targets.map((f) => removeOfflineCache(f.id)));
+      logEvent({ type: "file.deleted.acknowledged", payload: { fileId } });
     } catch (err: unknown) {
       logger.error("Failed to delete permanently:", err);
       toast.error(getErrorMessage(err, t("actions.delete.failed")));
@@ -627,21 +605,13 @@ export function useFileActions() {
         return;
       }
 
-      toast.success(t("actions.emptyTrash.success", { count: trashed.length }));
       await applyDeletion(channelId, active, trashed, {
         eventType: "files.deleted",
         eventPayload: { count: trashed.length },
       });
+      toast.success(t("actions.emptyTrash.success", { count: trashed.length }));
       void forgetDeletedBackupEntries(channelId, trashed);
-
-      // After the index commits, asynchronously clear cache & delete telegram messages in background
-      void (async () => {
-        try {
-          await deleteRemoteResourcesForFiles(channelId, trashed, "emptyTrash");
-        } catch (err) {
-          logger.error("[emptyTrash] Background deletion error:", err);
-        }
-      })();
+      void Promise.allSettled(trashed.map((f) => removeOfflineCache(f.id)));
     } catch (err: unknown) {
       logger.error("Failed to empty trash:", err);
       toast.error(getErrorMessage(err, t("actions.emptyTrash.failed")));
@@ -731,21 +701,13 @@ export function useFileActions() {
       const targets = files.filter(isTargetOrInFolder);
       const active = files.filter((f) => !isTargetOrInFolder(f));
 
-      toast.success(t("actions.bulk.deleted", { count: fileIds.length }));
       await applyDeletion(channelId, active, targets, {
         eventType: "files.deleted",
         eventPayload: { count: fileIds.length },
       });
+      toast.success(t("actions.bulk.deleted", { count: fileIds.length }));
       void forgetDeletedBackupEntries(channelId, targets);
-
-      // After the index commits, asynchronously clear cache & delete telegram messages in background
-      void (async () => {
-        try {
-          await deleteRemoteResourcesForFiles(channelId, targets, "deleteMultiplePermanently");
-        } catch (err) {
-          logger.error("[deleteMultiplePermanently] Background deletion error:", err);
-        }
-      })();
+      void Promise.allSettled(targets.map((f) => removeOfflineCache(f.id)));
     } catch (err: unknown) {
       logger.error("Failed to delete multiple permanently:", err);
       toast.error(getErrorMessage(err, t("actions.bulk.deleteFailed")));
