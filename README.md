@@ -139,7 +139,7 @@ Colors and type sizes come from CSS variables, so Customize can change them. If 
 
 ## License
 
-TeleDrive is free and open-source software licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
+TeleDrive is free and open-source software
 
 Copyright © 2026 Syotyojit Dev Nath Ovi. All Rights Reserved.
 
