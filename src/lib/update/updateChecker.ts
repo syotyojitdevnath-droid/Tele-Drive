@@ -6,17 +6,10 @@ export interface ReleaseInfo {
   apkUrl: string | null;
 }
 
-/** Turns "v1.2.3-beta" into [1, 2, 3]. */
 function parts(version: string): number[] {
-  return version
-    .trim()
-    .replace(/^v/i, "")
-    .split(/[-+]/)[0]
-    .split(".")
-    .map((p) => parseInt(p, 10) || 0);
+  return version.trim().replace(/^v/i, "").split(/[-+]/)[0].split(".").map((p) => parseInt(p, 10) || 0);
 }
 
-/** > 0 when a is newer than b. */
 export function compareVersions(a: string, b: string): number {
   const pa = parts(a);
   const pb = parts(b);
@@ -28,7 +21,7 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export function isValidRepo(repo: string): boolean {
-  return /^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repo.trim());
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo.trim());
 }
 
 type GitHubRelease = {
@@ -46,41 +39,40 @@ function releaseFromApi(data: GitHubRelease, repo: string): ReleaseInfo {
   return {
     version: version.replace(/^v/i, ""),
     notes: (data.body || "").trim(),
-    pageUrl: data.html_url || `https://github.com/${repo}/releases/latest`,
+    pageUrl: data.html_url || \`https://github.com/\${repo}/releases/latest\`,
     apkUrl: apk?.browser_download_url ?? null,
   };
 }
 
 /**
  * GitHub's unauthenticated REST API has a shared rate limit. The public
- * Releases Atom feed is a separate read-only route and can still identify
- * the newest published release when the API returns 403/429 or is unavailable.
+ * Releases Atom feed is used as a fallback for 403/429, 5xx and network errors.
  */
 async function fetchLatestReleaseFromFeed(repo: string, signal?: AbortSignal): Promise<ReleaseInfo> {
-  const response = await fetch(`https://github.com/${repo}/releases.atom`, {
+  const response = await fetch(\`https://github.com/\${repo}/releases.atom\`, {
     headers: { Accept: "application/atom+xml, application/xml, text/xml" },
     signal,
   });
-  if (!response.ok) throw new Error(`feed:${response.status}`);
+  if (!response.ok) throw new Error(\`feed:\${response.status}\`);
 
   const xml = await response.text();
-  const entry = xml.match(/<entry(?:\\s[^>]*)?>([\\s\\S]*?)<\\/entry>/i)?.[1];
+  const entry = xml.match(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/i)?.[1];
   if (!entry) throw new Error("feed:no_release");
 
-  const title = entry.match(/<title(?:\\s[^>]*)?>([\\s\\S]*?)<\\/title>/i)?.[1]
+  const title = entry.match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i)?.[1]
     ?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-  const link = entry.match(/<link\\b[^>]*href=["']([^"']+)["'][^>]*>/i)?.[1];
+  const link = entry.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/i)?.[1];
   if (!title || !link) throw new Error("feed:invalid_release");
 
   const pageUrl = link.replace(/&amp;/g, "&");
-  const tag = pageUrl.match(/\\/releases\\/tag\\/([^/?#]+)/i)?.[1];
+  const tag = pageUrl.match(/\/releases\/tag\/([^/?#]+)/i)?.[1];
   const versionSource = tag ? decodeURIComponent(tag) : title;
   const version = versionSource.replace(/^v/i, "").trim();
   if (!version) throw new Error("no_tag");
 
-  // TeleDrive's release workflow publishes one APK with this stable filename.
+  // The TeleDrive release workflow publishes its APK with this stable filename.
   const apkUrl = tag
-    ? `https://github.com/${repo}/releases/download/${tag}/teledrive.apk`
+    ? \`https://github.com/\${repo}/releases/download/\${tag}/teledrive.apk\`
     : null;
 
   return { version, notes: "", pageUrl, apkUrl };
@@ -91,7 +83,7 @@ export async function fetchLatestRelease(repo: string, signal?: AbortSignal): Pr
   let apiError: unknown;
 
   try {
-    const response = await fetch(`https://api.github.com/repos/${normalizedRepo}/releases/latest`, {
+    const response = await fetch(\`https://api.github.com/repos/\${normalizedRepo}/releases/latest\`, {
       headers: { Accept: "application/vnd.github+json" },
       signal,
     });
@@ -99,12 +91,10 @@ export async function fetchLatestRelease(repo: string, signal?: AbortSignal): Pr
     if (response.status === 404) throw new Error("not_found");
     if (response.ok) return releaseFromApi(await response.json() as GitHubRelease, normalizedRepo);
 
-    // 403 is commonly the unauthenticated API rate limit; 429 and 5xx
-    // are also transient and should use the public feed fallback.
     if (response.status !== 403 && response.status !== 429 && response.status < 500) {
-      throw new Error(`server:${response.status}`);
+      throw new Error(\`server:\${response.status}\`);
     }
-    apiError = new Error(`server:${response.status}`);
+    apiError = new Error(\`server:\${response.status}\`);
   } catch (error) {
     if (signal?.aborted) throw error;
     if (error instanceof Error && (error.message === "not_found" || /^server:4/.test(error.message))) {
