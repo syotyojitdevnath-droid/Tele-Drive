@@ -1,8 +1,8 @@
 # TeleDrive — Build and Release Guide
 
-This guide covers local builds, GitHub Actions builds, signing, version bumps, tagging, installing updates, and the limits of Folder Sync. Commands run from the repository root unless stated otherwise. This guide was first written during the 0.1.7 work; the current repository version is 0.1.8. Treat version-specific examples below as examples only and confirm the current version with `package.json` and `node scripts/version-check.cjs` before publishing.
+This guide covers local builds, GitHub Actions builds, signing, version bumps, tagging, installing updates, and the limits of Folder Sync. Commands run from the repository root unless stated otherwise. This guide was first written during the 0.1.7 work; the current repository version is 0.1.13. Treat version-specific examples below as examples only and confirm the current version with `package.json` and `node scripts/version-check.cjs` before publishing.
 
-What has been verified for this release is recorded in [PROJECT_STATUS.md](./PROJECT_STATUS.md). No step in this guide has been run on a physical Android device.
+`PROJECT_STATUS.md` and `TASK_CHECKLIST.md` are historical snapshots, not current release verification. Check the latest GitHub Actions run for the exact commit or tag. A published APK is not the same as a successful real-device installation test.
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ npx tsc --noEmit -p .                             # type check
 npm run build                                     # type check and production build
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust tests
 node scripts/version-check.cjs                    # version declarations
-node scripts/version-check.cjs v0.1.8             # also check a release tag
+node scripts/version-check.cjs v0.1.13          # check the currently published release tag
 ```
 
 `version-check.cjs` exits with 1 and prints one line per problem. In GitHub Actions the lines are shown as errors.
@@ -62,7 +62,7 @@ Gradle writes that APK to:
 
 `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
 
-A one-architecture build uses a different flavor name, for example `outputs/apk/arm64/release/app-arm64-release.apk`. The names `teledrive.apk` and `teledrive-v0.1.8-universal-release.apk` are copies made by the GitHub workflow, not by the local command.
+A one-architecture build uses a different flavor name, for example `outputs/apk/arm64/release/app-arm64-release.apk`. The names `teledrive.apk` and `teledrive-v<version>-universal-release.apk` are copies made by the GitHub workflow, not by the local command.
 
 A locally built APK is signed with the debug key in `~/.android/debug.keystore` on that machine. It cannot replace an APK signed by CI unless both use the same key. See *Signing key and secrets*.
 
@@ -143,9 +143,10 @@ Merge the release branch into your default branch, then tag the merged commit:
 
 ```bash
 git checkout <default-branch> && git pull
-node scripts/version-check.cjs v0.1.8        # use the current project version
-git tag v0.1.8
-git push origin v0.1.8
+VERSION="$(node -p "require('./package.json').version")"
+node scripts/version-check.cjs "v${VERSION}"
+git tag "v${VERSION}"
+git push origin "v${VERSION}"
 ```
 
 What the tag push does:
