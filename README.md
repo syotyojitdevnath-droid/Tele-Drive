@@ -1,8 +1,34 @@
-# TeleDrive
+<p align="center">
+  <img src="./docs/logo.png" alt="TeleDrive logo" width="104">
+</p>
 
-Your files, in a private Telegram channel, arranged like a drive.
+<h1 align="center">TeleDrive</h1>
 
-Customized and maintained by **Syotyojit Dev Nath Ovi**.
+<p align="center">
+  Your personal cloud drive, powered by your own Telegram account.
+</p>
+
+<p align="center">
+  <a href="https://mega.nz/folder/Vc9GWRBC#XfG7pE8HXWyVjG1pC6VC5w">
+    <img src="https://img.shields.io/badge/Download-TeleDrive-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download TeleDrive">
+  </a>
+</p>
+
+<p align="center">
+  <strong>Android · Windows · Linux · macOS</strong>
+</p>
+
+<p align="center">
+  Created and maintained by <strong>Syotyojit Dev Nath Ovi</strong>
+</p>
+
+---
+
+TeleDrive brings the familiar feel of a cloud drive to the Telegram account you already own. Sign in with Telegram, connect a private channel, and keep your files organised in folders with search, previews, favourites, and sync across your devices.
+
+There is no separate TeleDrive account and no TeleDrive-hosted storage server. Your files are stored in your own private Telegram channel, while a local index helps the app browse and search quickly, even when you are offline.
+
+> **Ready to try TeleDrive?** Use the green **Download TeleDrive** button above to open the download folder.
 
 <p align="center">
   <img src="./docs/logo.png" alt="TeleDrive" width="96">
@@ -10,7 +36,9 @@ Customized and maintained by **Syotyojit Dev Nath Ovi**.
 
 TeleDrive is a cross-platform app for Android, Windows, Linux, and macOS. It is built with Tauri v2, React 19, and TypeScript. There is no TeleDrive account and no TeleDrive server. You sign in with your own Telegram account, and the files live in a private channel on that account. A local index on the device keeps browsing and search fast, including when you are offline.
 
-## Drive
+## What you can do
+
+### Your drive, organised
 
 - **My Drive, folders, and uploads.** Create folders, upload files, or upload a whole folder. On the desktop you can also drop files onto the window.
 - **Recent, Favorites, Archived, Trash, and Backups.** The sidebar keeps everyday places separate from things you have set aside.
@@ -18,7 +46,7 @@ TeleDrive is a cross-platform app for Android, Windows, Linux, and macOS. It is 
 - **Several devices.** The index syncs, so a change made on one signed-in device can show up on another.
 - **Offline.** A banner tells you when the device is offline. Files you have already opened can still be previewed. Files that were never saved on the device need a connection.
 
-## Files
+### Manage your files
 
 - Rename, move to Trash, restore, or delete permanently.
 - Favorites and archive keep a long drive usable.
@@ -26,7 +54,7 @@ TeleDrive is a cross-platform app for Android, Windows, Linux, and macOS. It is 
 - Previous versions are kept where a file was uploaded again, so an older copy can still be opened.
 - Downloads can be kept on the device. Storage settings show what this device is holding and let you refresh that view.
 
-## Preview
+### Preview files without leaving the app
 
 A tap or click opens the file in place.
 
@@ -39,7 +67,7 @@ A tap or click opens the file in place.
 
 Very large text previews stop after the first part of the file and say so, instead of trying to load everything into the window.
 
-## Folder Sync
+### Keep a device folder in sync
 
 Folder Sync copies a folder from the phone or computer into a TeleDrive folder. It is one way.
 
@@ -54,7 +82,7 @@ Folder Sync copies a folder from the phone or computer into a TeleDrive folder. 
 
 On a desktop computer, General settings can start TeleDrive when you sign in, or start it hidden in the system tray, so a sync can keep running without opening the window first.
 
-## Security and privacy
+## Privacy and security
 
 - **Sign-in.** Phone number and code, or a QR code. Email confirmation and Telegram two-step verification are handled when Telegram asks for them.
 - **App lock.** Optional. Unlock with fingerprint, face, Touch ID, Windows Hello, or the device password. Or use a TeleDrive PIN of 4 to 6 digits, or a passphrase.
@@ -64,7 +92,7 @@ On a desktop computer, General settings can start TeleDrive when you sign in, or
 - **Forgotten passcode.** TeleDrive cannot recover it. Resetting the lock signs this device out. Files already stored in Telegram stay where they are.
 - **Encryption.** Optional zero-knowledge encryption encrypts files on the device with AES-256-GCM before they are uploaded. The passphrase is not sent to a TeleDrive server. If you lose it, those encrypted files cannot be unlocked. Folder Sync does not use this encryption.
 
-## Make it yours
+## Make TeleDrive feel like yours
 
 - **Appearance.** Light, dark, or follow the system.
 - **Customize.** Text size from small to extra large. Folder cards and file thumbnails can be small, medium, or large. Primary color, both backgrounds, and both text colors can be changed. Every control has its own Reset, and the page can reset everything.
@@ -75,7 +103,7 @@ On a desktop computer, General settings can start TeleDrive when you sign in, or
 
 The app checks GitHub Releases for `syotyojitdevnath-droid/Tele-Drive` when it opens, when it comes back to the foreground, and every few hours while it is open. A dialog names the new version. The check does not run while the app is fully closed, because there is no push server.
 
-## Run it
+## Build and run from source
 
 ```bash
 npm install
@@ -83,7 +111,7 @@ npm run dev          # browser preview
 npm run tauri dev    # desktop window
 ```
 
-## Android build
+## Build for Android
 
 Releases have to be signed with the same key, or an installed copy cannot be updated. Create that key once, on any computer with Java:
 
@@ -105,7 +133,7 @@ Tag the same version and push the tag when you want a published build. If the ta
 
 More on signing, desktop bundles, and Folder Sync limits is in [BUILD_GUIDE.md](./BUILD_GUIDE.md).
 
-## For people changing the interface
+## Development notes
 
 Colors and type sizes come from CSS variables, so Customize can change them. If you add a hard-coded color or size such as `bg-[#abc123]` or `text-[11px]`, run `python3 scripts/apply-brand-vars.py` before you commit.
 
