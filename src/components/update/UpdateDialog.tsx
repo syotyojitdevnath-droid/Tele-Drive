@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { runtimeGetVersion, runtimeOpenUrl } from "@/lib/runtime/bridge";
 import { APP_VERSION } from "@/lib/telegram/config";
+import { compareVersions } from "@/lib/update/updateChecker";
 import { useUpdateStore } from "@/stores/updateStore";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ export default function UpdateDialog() {
   const info = useUpdateStore((s) => s.available);
   const dismiss = useUpdateStore((s) => s.dismiss);
   const [installed, setInstalled] = useState(APP_VERSION);
+  const alreadyLatest = compareVersions(info?.version ?? installed, installed) <= 0;
 
   useEffect(() => {
     void runtimeGetVersion(APP_VERSION).then(setInstalled);
@@ -30,7 +32,7 @@ export default function UpdateDialog() {
               <Sparkles className="h-5 w-5 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-A8C7FA)]" />
             </div>
             <div>
-              <DialogTitle className="text-base font-semibold">{t("updates.dialog.title")}</DialogTitle>
+              <DialogTitle className="text-base font-semibold">{alreadyLatest ? t("updates.dialog.downloadLatest") : t("updates.dialog.title")}</DialogTitle>
               <DialogDescription className="text-xs">
                 v{installed} → v{info.version}
               </DialogDescription>
@@ -54,7 +56,7 @@ export default function UpdateDialog() {
             }}
           >
             <Download className="h-4 w-4" />
-            {t("updates.dialog.install")}
+            {alreadyLatest ? t("updates.dialog.download") : t("updates.dialog.install")}
           </Button>
         </DialogFooter>
       </DialogContent>
