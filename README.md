@@ -109,7 +109,7 @@ More on signing, desktop bundles, and Folder Sync limits is in [BUILD_GUIDE.md](
 
 Colors and type sizes come from CSS variables, so Customize can change them. If you add a hard-coded color or size such as `bg-[#abc123]` or `text-[11px]`, run `python3 scripts/apply-brand-vars.py` before you commit.
 
-License
+## License
 
 TeleDrive is free and open-source software licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
 
@@ -117,7 +117,7 @@ Copyright © 2026 Syotyojit Dev Nath Ovi. All Rights Reserved.
 
 You are free to use, study, modify, and redistribute TeleDrive under the terms and conditions of the GNU GPL.
 
-Copyright and Attribution
+### Copyright and Attribution
 
 - The original TeleDrive project was created and is maintained by Syotyojit Dev Nath Ovi.
 - Redistributions and modified versions must preserve applicable copyright notices, license notices, and required attribution.
