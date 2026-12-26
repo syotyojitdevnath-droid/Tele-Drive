@@ -108,3 +108,25 @@ More on signing, desktop bundles, and Folder Sync limits is in [BUILD_GUIDE.md](
 ## For people changing the interface
 
 Colors and type sizes come from CSS variables, so Customize can change them. If you add a hard-coded color or size such as `bg-[#abc123]` or `text-[11px]`, run `python3 scripts/apply-brand-vars.py` before you commit.
+
+License
+
+TeleDrive is free and open-source software licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
+
+Copyright © 2026 Syotyojit Dev Nath Ovi. All Rights Reserved.
+
+You are free to use, study, modify, and redistribute TeleDrive under the terms and conditions of the GNU GPL.
+
+Copyright and Attribution
+
+- The original TeleDrive project was created and is maintained by Syotyojit Dev Nath Ovi.
+- Redistributions and modified versions must preserve applicable copyright notices, license notices, and required attribution.
+- You must not falsely claim to be the original creator or misrepresent the authorship of the original TeleDrive project.
+- Modified versions must comply with the applicable GPL licensing requirements.
+- The TeleDrive name, logo, and branding are not automatically granted for unrestricted use by this software license.
+
+For the complete license terms, see the "LICENSE" (./LICENSE) file.
+
+Third-party components included in TeleDrive remain subject to their respective licenses. See "THIRD_PARTY_NOTICES.md" (./THIRD_PARTY_NOTICES.md).
+
+Official repository: https://github.com/syotyojitdevnath-droid/Tele-Drive
