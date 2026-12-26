@@ -70,8 +70,8 @@ export const useUpdateStore = create<UpdateState>()(
           set({
             checking: false,
             lastCheckedAt: Date.now(),
-            available: isNewer ? release : null,
-            dialogOpen: isNewer && (manual || dismissedVersion !== release.version),
+            available: isNewer || manual ? release : null,
+            dialogOpen: manual || (isNewer && dismissedVersion !== release.version),
           });
           return isNewer ? "update" : "latest";
         } catch (err) {
