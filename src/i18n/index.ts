@@ -4,8 +4,9 @@ import { initReactI18next } from "react-i18next";
 
 /**
  * Translation resources live in `locales/<language>/<namespace>.json`.
- * Every JSON file is picked up automatically, so adding a new language is
- * just a matter of creating a new folder with the same namespace files.
+ * JSON files are discovered automatically for the supported languages below.
+ * Keep the Bengali and English folders aligned so every screen has matching
+ * translation keys, with English available as the fallback language.
  */
 const modules = import.meta.glob<{ default: Record<string, unknown> }>("./locales/*/*.json", {
   eager: true,
