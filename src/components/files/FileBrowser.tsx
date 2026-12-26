@@ -61,6 +61,16 @@ import { useFileActions } from "@/hooks/useFileActions";
 import { FileIcon } from "./FileIcon";
 import { FolderIcon } from "./FolderIcon";
 import { FileContextMenu } from "./FileContextMenu";
+
+/** Phones already open the long-press sheet. A context menu on every card is extra work. */
+function DesktopContextMenu({
+  mobile,
+  children,
+  ...menu
+}: React.ComponentProps<typeof FileContextMenu> & { mobile: boolean }) {
+  if (mobile) return <>{children}</>;
+  return <FileContextMenu {...menu}>{children}</FileContextMenu>;
+}
 import { FileActionsMenu } from "./FileActionsMenu";
 import { FileInfoDialog } from "./FileInfoDialog";
 import { Button } from "@/components/ui/button";
@@ -226,7 +236,6 @@ const EMPTY_FILES: readonly TeleFile[] = Object.freeze([]) as readonly TeleFile[
 
 interface FolderGridCardProps {
   folder: TeleFile;
-  index: number;
   isSelected: boolean;
   isBeingDragged: boolean;
   isDragOver: boolean;
@@ -251,7 +260,6 @@ interface FolderGridCardProps {
 
 const FolderGridCard = React.memo(function FolderGridCard({
   folder,
-  index,
   isSelected,
   isBeingDragged,
   isDragOver,
@@ -274,7 +282,8 @@ const FolderGridCard = React.memo(function FolderGridCard({
   onGetInfo,
 }: FolderGridCardProps) {
   return (
-    <FileContextMenu
+    <DesktopContextMenu
+      mobile={isMobile}
       file={folder}
       onPreview={onPreview}
       onEdit={onEdit}
@@ -295,7 +304,6 @@ const FolderGridCard = React.memo(function FolderGridCard({
         onTouchEnd={onTouchEndItem}
         onTouchMove={onTouchEndItem}
         data-folder-id={folder.id}
-        style={{ animationDelay: `${Math.min(index, 15) * 20}ms` }}
         className={cn(
           "group relative flex items-center justify-between gap-2 h-11 sm:h-12 px-2.5 sm:px-3.5 rounded-xl transition-colors duration-150 cursor-pointer select-none border border-transparent hover:border-slate-300/80 dark:hover:border-white/[0.08]",
           isSelected
@@ -348,14 +356,12 @@ const FolderGridCard = React.memo(function FolderGridCard({
           />
         </div>
       </div>
-    </FileContextMenu>
+    </DesktopContextMenu>
   );
 });
 
 interface FileGridCardProps {
   file: TeleFile;
-  index: number;
-  foldersCount: number;
   isSelected: boolean;
   isBeingDragged: boolean;
   isMobile: boolean;
@@ -385,8 +391,6 @@ interface FileGridCardProps {
 
 const FileGridCard = React.memo(function FileGridCard({
   file,
-  index,
-  foldersCount,
   isSelected,
   isBeingDragged,
   isMobile,
@@ -414,7 +418,8 @@ const FileGridCard = React.memo(function FileGridCard({
   onGetInfo,
 }: FileGridCardProps) {
   return (
-    <FileContextMenu
+    <DesktopContextMenu
+      mobile={isMobile}
       file={file}
       onPreview={onPreview}
       onOpenInSystemApp={onOpenInSystemApp}
@@ -437,7 +442,6 @@ const FileGridCard = React.memo(function FileGridCard({
         onTouchStart={() => onTouchStartItem(file)}
         onTouchEnd={onTouchEndItem}
         onTouchMove={onTouchEndItem}
-        style={{ animationDelay: `${Math.min(foldersCount + index, 15) * 20}ms` }}
         className={cn(
           "group relative flex flex-col rounded-2xl transition-colors duration-150 cursor-pointer overflow-hidden text-left select-none h-38 sm:h-48 md:h-52 bg-[color:var(--c-surface)] dark:bg-[color:var(--c-111214)] hover:bg-[color:var(--c-F8FAFD)] dark:hover:bg-[color:var(--c-161719)] border border-slate-200/90 dark:border-white/[0.04] hover:border-slate-300 dark:hover:border-white/[0.08] [content-visibility:auto] [contain-intrinsic-size:auto_208px]",
           isSelected
@@ -537,13 +541,12 @@ const FileGridCard = React.memo(function FileGridCard({
           <span>{formattedDate}</span>
         </div>
       </div>
-    </FileContextMenu>
+    </DesktopContextMenu>
   );
 });
 
 interface FileListRowProps {
   file: TeleFile;
-  index: number;
   thumbSrc: string | undefined;
   onThumbError: (file: TeleFile, badSrc: string) => void;
   isDir: boolean;
@@ -577,7 +580,6 @@ interface FileListRowProps {
 
 const FileListRow = React.memo(function FileListRow({
   file,
-  index,
   thumbSrc,
   onThumbError,
   isDir,
@@ -609,7 +611,8 @@ const FileListRow = React.memo(function FileListRow({
   onGetInfo,
 }: FileListRowProps) {
   return (
-    <FileContextMenu
+    <DesktopContextMenu
+      mobile={isMobile}
       file={file}
       onPreview={onPreview}
       onOpenInSystemApp={onOpenInSystemApp}
@@ -632,7 +635,6 @@ const FileListRow = React.memo(function FileListRow({
         onTouchEnd={onTouchEndItem}
         onTouchMove={onTouchEndItem}
         {...(isDir ? { "data-folder-id": file.id } : {})}
-        style={{ animationDelay: `${Math.min(index, 15) * 20}ms` }}
         className={cn(
           "group border-b border-slate-100 dark:border-white/[0.03] hover:bg-[color:var(--c-F0F4F9)] dark:hover:bg-[color:var(--c-161719)] cursor-pointer transition-colors duration-100 h-11 sm:h-12 [content-visibility:auto] [contain-intrinsic-size:auto_48px]",
           isSelected && "bg-[color:var(--c-C2E7FF)]/40 dark:bg-[color:var(--c-004A77)]/35 text-[color:var(--c-001D35)] dark:text-[color:var(--c-C2E7FF)]",
@@ -719,7 +721,7 @@ const FileListRow = React.memo(function FileListRow({
           </div>
         </td>
       </tr>
-    </FileContextMenu>
+    </DesktopContextMenu>
   );
 });
 
@@ -816,10 +818,15 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   const [thumbRetry, setThumbRetry] = useState(0);
   const [failedThumbSrcs, setFailedThumbSrcs] = useState<Record<string, string>>({});
 
-  // First paint is the shell + skeleton. The folder catalog is derived on the
-  // next frame so a large folder cannot sit on a blank screen while sorting.
+  // A small folder is listed immediately. A large one waits two frames so sorting
+  // does not freeze the first paint.
   const [listingReady, setListingReady] = useState(false);
   useEffect(() => {
+    const count = useFileStore.getState().files.length;
+    if (count < 240) {
+      setListingReady(true);
+      return;
+    }
     setListingReady(false);
     let second = 0;
     const first = requestAnimationFrame(() => {
@@ -855,6 +862,48 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
   const listBodyRef = useRef<HTMLTableSectionElement | null>(null);
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRafRef = useRef<number | null>(null);
+  const pendingScrollTopRef = useRef(0);
+  const geometryRef = useRef({
+    width: 0,
+    height: 640,
+    fileCols: 2,
+    folderCols: 2,
+    fileRow: 152,
+    fileGap: FILE_GRID_GAP_PX,
+    fileOffset: 0,
+    folderRow: 44,
+    folderGap: FOLDER_GRID_GAP_PX,
+    folderOffset: 0,
+    listRow: 56,
+    listOffset: 0,
+  });
+
+  const publishViewport = useCallback((scrollTop: number, geometryChanged: boolean) => {
+    const g = geometryRef.current;
+    setViewport((prev) => {
+      const rowOf = (top: number, offset: number, stride: number) =>
+        Math.floor(Math.max(0, top - offset) / Math.max(1, stride));
+      const rowChanged =
+        rowOf(prev.scrollTop, g.fileOffset, g.fileRow + g.fileGap) !== rowOf(scrollTop, g.fileOffset, g.fileRow + g.fileGap) ||
+        rowOf(prev.scrollTop, g.folderOffset, g.folderRow + g.folderGap) !== rowOf(scrollTop, g.folderOffset, g.folderRow + g.folderGap) ||
+        rowOf(prev.scrollTop, g.listOffset, g.listRow) !== rowOf(scrollTop, g.listOffset, g.listRow);
+      const metricsSame =
+        prev.width === g.width &&
+        prev.height === g.height &&
+        prev.fileCols === g.fileCols &&
+        prev.folderCols === g.folderCols &&
+        Math.abs(prev.fileRow - g.fileRow) <= 0.5 &&
+        Math.abs(prev.fileGap - g.fileGap) <= 0.5 &&
+        Math.abs(prev.fileOffset - g.fileOffset) <= 0.5 &&
+        Math.abs(prev.folderRow - g.folderRow) <= 0.5 &&
+        Math.abs(prev.folderGap - g.folderGap) <= 0.5 &&
+        Math.abs(prev.folderOffset - g.folderOffset) <= 0.5 &&
+        Math.abs(prev.listRow - g.listRow) <= 0.5 &&
+        Math.abs(prev.listOffset - g.listOffset) <= 0.5;
+      if (!rowChanged && (!geometryChanged || metricsSame)) return prev;
+      return { scrollTop, ...g };
+    });
+  }, []);
 
   const measureViewport = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -873,8 +922,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       FOLDER_GRID_GAP_PX,
     );
     const listBox = readListBox(listBodyRef.current, el, 56);
-    const next = {
-      scrollTop: el.scrollTop,
+    geometryRef.current = {
       width,
       height: el.clientHeight || 640,
       fileCols: trackCount(filesGridRef.current) || gridColumnCount(width, FILE_CARD_MIN_PX, FILE_GRID_GAP_PX),
@@ -888,31 +936,8 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       listRow: listBox.rowHeight,
       listOffset: listBox.offsetTop,
     };
-    setViewport((prev) => {
-      const fileStride = Math.max(1, prev.fileRow + prev.fileGap);
-      const nextStride = Math.max(1, next.fileRow + next.fileGap);
-      const listStride = Math.max(1, prev.listRow);
-      const nextListStride = Math.max(1, next.listRow);
-      const rowChanged =
-        Math.floor(prev.scrollTop / fileStride) !== Math.floor(next.scrollTop / nextStride) ||
-        Math.floor(prev.scrollTop / listStride) !== Math.floor(next.scrollTop / nextListStride);
-      const metricsChanged =
-        prev.width !== next.width ||
-        prev.height !== next.height ||
-        prev.fileCols !== next.fileCols ||
-        prev.folderCols !== next.folderCols ||
-        Math.abs(prev.fileRow - next.fileRow) > 0.5 ||
-        Math.abs(prev.fileGap - next.fileGap) > 0.5 ||
-        Math.abs(prev.fileOffset - next.fileOffset) > 0.5 ||
-        Math.abs(prev.folderRow - next.folderRow) > 0.5 ||
-        Math.abs(prev.folderGap - next.folderGap) > 0.5 ||
-        Math.abs(prev.folderOffset - next.folderOffset) > 0.5 ||
-        Math.abs(prev.listRow - next.listRow) > 0.5 ||
-        Math.abs(prev.listOffset - next.listOffset) > 0.5;
-      if (!rowChanged && !metricsChanged) return prev;
-      return next;
-    });
-  }, []);
+    publishViewport(el.scrollTop, true);
+  }, [publishViewport]);
 
   useEffect(() => {
     if (scrollContainerRef.current) {
@@ -932,17 +957,18 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
 
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const scrollTop = e.currentTarget.scrollTop;
+    pendingScrollTopRef.current = scrollTop;
     if (scrollRafRef.current == null) {
       scrollRafRef.current = requestAnimationFrame(() => {
         scrollRafRef.current = null;
-        measureViewport();
+        publishViewport(pendingScrollTopRef.current, false);
       });
     }
     if (scrollSaveTimerRef.current) clearTimeout(scrollSaveTimerRef.current);
     scrollSaveTimerRef.current = setTimeout(() => {
       sessionStorage.setItem(`teledrive_scroll_${mode}_${folderPath}`, String(scrollTop));
     }, 120);
-  }, [mode, folderPath, measureViewport]);
+  }, [mode, folderPath, publishViewport]);
 
   useEffect(() => {
     return () => {
@@ -1283,9 +1309,15 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
       return next ?? prev;
     });
   }, []);
-  // Runs after every render so newly rendered cards get observed. Already observed nodes are skipped.
+  const thumbWatchKey = `${viewMode}:${listingReady}:${
+    viewMode === "grid"
+      ? visibleRegularFiles.map((file) => file.id).join("\n")
+      : visibleListFiles.map((file) => file.id).join("\n")
+  }`;
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
+    const root = scrollContainerRef.current;
+    if (!root) return;
     if (!thumbObserverRef.current) {
       thumbObserverRef.current = new IntersectionObserver(
         (entries) => {
@@ -1297,18 +1329,17 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
             thumbFlushTimerRef.current = setTimeout(flushThumbViewChanges, 120);
           }
         },
-        // The list scrolls inside its own box, which needs `scrollMargin` (Chromium 120 and later).
-        { rootMargin: "320px 0px", scrollMargin: "320px 0px" } as IntersectionObserverInit
+        { root, rootMargin: "320px 0px", scrollMargin: "320px 0px" } as IntersectionObserverInit
       );
     }
     const observer = thumbObserverRef.current;
-    document.querySelectorAll<HTMLElement>("[data-thumb-id]").forEach((el) => {
+    root.querySelectorAll<HTMLElement>("[data-thumb-id]").forEach((el) => {
       if (!observedThumbNodesRef.current.has(el)) {
         observedThumbNodesRef.current.add(el);
         observer.observe(el);
       }
     });
-  });
+  }, [thumbWatchKey, flushThumbViewChanges]);
   useEffect(() => () => {
     if (thumbFlushTimerRef.current) clearTimeout(thumbFlushTimerRef.current);
     thumbFlushTimerRef.current = null;
@@ -2111,15 +2142,13 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                 ref={foldersGridRef}
                 className="grid grid-cols-[repeat(var(--td-folder-cols,2),minmax(0,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(var(--td-folder-min,220px),1fr))] gap-2 sm:gap-3 px-0.5"
               >
-                {visibleFolders.map((folder, index) => {
-                  const itemIndex = folderWindow.start + index;
+                {visibleFolders.map((folder) => {
                   const isSelected = selectedIdsSet.has(folder.id);
                   const isBeingDragged = draggedId !== null && (draggedId === folder.id || (isSelected && selectedIdsSet.has(draggedId)));
                   return (
                     <FolderGridCard
                       key={folder.id}
                       folder={folder}
-                      index={itemIndex}
                       isSelected={isSelected}
                       isBeingDragged={isBeingDragged}
                       isDragOver={dragOverId === folder.id}
@@ -2159,8 +2188,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                 ref={filesGridRef}
                 className="grid grid-cols-[repeat(var(--td-file-cols,2),minmax(0,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(var(--td-file-min,210px),1fr))] gap-2.5 sm:gap-4 px-0.5"
               >
-                {visibleRegularFiles.map((file, index) => {
-                  const itemIndex = fileWindow.start + index;
+                {visibleRegularFiles.map((file) => {
                   const isSelected = selectedIdsSet.has(file.id);
                   const isBeingDragged =
                     draggedId !== null && (draggedId === file.id || (isSelected && selectedIdsSet.has(draggedId)));
@@ -2174,8 +2202,6 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                     <FileGridCard
                       key={file.id}
                       file={file}
-                      index={itemIndex}
-                      foldersCount={folders.length}
                       isSelected={isSelected}
                       isBeingDragged={isBeingDragged}
                       isMobile={isMobile}
@@ -2255,8 +2281,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   <td colSpan={6} style={{ height: listWindow.paddingTop, padding: 0, border: 0 }} />
                 </tr>
               )}
-              {visibleListFiles.map((file, index) => {
-                const itemIndex = listWindow.start + index;
+              {visibleListFiles.map((file) => {
                 const isSelected = selectedIdsSet.has(file.id);
                 const isDir = file.mime === "inode/directory" || file.mime === "application/x-directory";
                 const isBeingDragged =
@@ -2265,7 +2290,6 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
                   <FileListRow
                     key={file.id}
                     file={file}
-                    index={itemIndex}
                     thumbSrc={isDir ? undefined : thumbSrcOf(file)}
                     onThumbError={handleThumbError}
                     isDir={isDir}
@@ -2319,7 +2343,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
           }}
         >
           {internalDrag.previewVariant === "folder-grid" ? (
-            <div className="h-full rounded-xl border border-brand-200/90 bg-[color:var(--c-surface)]/96 dark:border-white/[0.06] dark:bg-[color:var(--c-141518)]/96 backdrop-blur-md px-3.5 pr-3.5 flex items-center justify-between gap-3 shadow-[0_16px_32px_-20px_rgba(15,23,42,0.45)]">
+            <div className="h-full rounded-xl border border-brand-200/90 bg-[color:var(--c-surface)]/96 dark:border-white/[0.06] dark:bg-[color:var(--c-141518)]/96 px-3.5 pr-3.5 flex items-center justify-between gap-3 shadow-[0_16px_32px_-20px_rgba(15,23,42,0.45)]">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <Folder className="h-5 w-5 text-brand-500 fill-brand-500/10 shrink-0 stroke-[1.5]" />
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
@@ -2329,7 +2353,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
               <MoreHorizontal className="h-4 w-4 text-slate-400 shrink-0" />
             </div>
           ) : internalDrag.previewVariant === "list-row" ? (
-            <div className="h-full rounded-xl border border-slate-200/90 dark:border-white/[0.06] bg-[color:var(--c-surface)]/96 dark:bg-[color:var(--c-141518)]/96 backdrop-blur-md flex items-center gap-3 px-4 shadow-[0_16px_32px_-20px_rgba(15,23,42,0.45)]">
+            <div className="h-full rounded-xl border border-slate-200/90 dark:border-white/[0.06] bg-[color:var(--c-surface)]/96 dark:bg-[color:var(--c-141518)]/96 flex items-center gap-3 px-4 shadow-[0_16px_32px_-20px_rgba(15,23,42,0.45)]">
               <FileIcon
                 name={internalDrag.previewFile.name}
                 mime={internalDrag.previewFile.mime}
@@ -2347,7 +2371,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
               <MoreHorizontal className="h-4 w-4 text-slate-400 shrink-0" />
             </div>
           ) : (
-            <div className="h-full rounded-2xl border border-slate-200/80 dark:border-white/[0.06] bg-[color:var(--c-surface)]/96 dark:bg-[color:var(--c-111214)]/96 backdrop-blur-md overflow-hidden shadow-[0_20px_40px_-24px_rgba(15,23,42,0.5)]">
+            <div className="h-full rounded-2xl border border-slate-200/80 dark:border-white/[0.06] bg-[color:var(--c-surface)]/96 dark:bg-[color:var(--c-111214)]/96 overflow-hidden shadow-[0_20px_40px_-24px_rgba(15,23,42,0.5)]">
               <div className="flex-1 h-[calc(100%-51px)] min-h-0 bg-slate-50/70 dark:bg-[color:var(--c-0A0A0A)] flex items-center justify-center p-4 border-b border-slate-100 dark:border-white/[0.04]">
                 <FileIcon name={internalDrag.previewFile.name} mime={internalDrag.previewFile.mime} size="lg" />
               </div>
@@ -2367,7 +2391,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
 
       {/* Floating Bulk Action Bar */}
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-[calc(var(--mobile-nav-height)+var(--safe-area-bottom,0px)+16px)] md:bottom-6 left-1/2 transform -translate-x-1/2 z-50 flex items-center gap-2.5 sm:gap-4 max-w-[calc(100vw-1.5rem)] bg-[color:var(--c-surface)]/95 dark:bg-[color:var(--c-141518)]/95 text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full shadow-2xl border border-slate-300/80 dark:border-white/[0.06] backdrop-blur-md animate-slide-up select-none">
+        <div className="fixed bottom-[calc(var(--mobile-nav-height)+var(--safe-area-bottom,0px)+16px)] md:bottom-6 left-1/2 transform -translate-x-1/2 z-50 flex items-center gap-2.5 sm:gap-4 max-w-[calc(100vw-1.5rem)] bg-[color:var(--c-surface)]/95 dark:bg-[color:var(--c-141518)]/95 text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full shadow-2xl border border-slate-300/80 dark:border-white/[0.06] animate-slide-up select-none">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold bg-[color:var(--c-0B57D0)] dark:bg-[color:var(--c-A8C7FA)] px-2.5 py-0.5 rounded-full text-white dark:text-[#003258]">{selectedIds.length}</span>
             <span className="text-xs font-medium whitespace-nowrap text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">{t("browser.bulkBar.selected", { count: selectedIds.length })}</span>

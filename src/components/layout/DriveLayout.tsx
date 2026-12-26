@@ -512,7 +512,7 @@ export default function DriveLayout() {
   }, [archiveMultiple, moveMultipleFilesOrFolders, moveMultipleToTrash, phoneNumber, starMultiple]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    // The shell does not scroll. The list inside it does. A pull is only a pull when that list is at the top.
+    // Decide once. Walking the tree with getComputedStyle on every move stalls the scroll.
     if (contentIsScrolled(e.target, e.currentTarget)) {
       touchStartRef.current = 0;
       return;
@@ -522,18 +522,10 @@ export default function DriveLayout() {
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (touchStartRef.current === 0 || isRefreshing) return;
-    if (contentIsScrolled(e.target, e.currentTarget)) {
-      touchStartRef.current = 0;
-      setPullProgress(0);
-      return;
-    }
-    const currentY = e.touches[0].clientY;
-    const deltaY = currentY - touchStartRef.current;
-    
-    if (deltaY > 0) {
-      const progress = Math.min(Math.round((deltaY / 120) * 100), 100);
-      setPullProgress(progress);
-    }
+    const deltaY = e.touches[0].clientY - touchStartRef.current;
+    if (deltaY <= 0) return;
+    const progress = Math.min(Math.round((deltaY / 120) * 100), 100);
+    setPullProgress((prev) => (prev === progress ? prev : progress));
   };
 
   const handleTouchEnd = async () => {
@@ -972,7 +964,7 @@ export default function DriveLayout() {
               <Loader2 className={cn("h-4.5 w-4.5 text-brand-500", isRefreshing && "animate-spin")} />
             </div>
           )}
-          <div className="animate-slide-up-fade flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
             <Outlet />
           </div>
         </main>

@@ -2,6 +2,17 @@
 
 All notable changes to TeleDrive, newest first. Entries under **Unreleased** are not yet in a tagged release.
 
+## 0.1.13 — 26 December 2026
+
+### Changed
+- Account and Storage use a quieter layout and shorter labels. The storage meter, nested cards, and long explanations are gone. The actions are the same.
+- Version 0.1.13. Android versionCode fallback is 1013.
+
+### Fixed
+- Scrolling a folder no longer measures the whole list on every frame. A small folder opens straight away, instead of waiting behind a skeleton.
+- On a phone, menus and the file list no longer blur the screen behind them. That blur was repainting the whole page and made the app feel slow.
+- Opening a folder no longer plays a slide animation over the file list.
+
 ## 0.1.12 — 26 December 2026
 
 ### Fixed

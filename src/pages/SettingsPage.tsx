@@ -303,7 +303,7 @@ export default function SettingsPage() {
         {(!isMobile || mobileShowContent) && (
           <div className="flex-1 overflow-hidden md:mr-4 md:mb-4 md:rounded-3xl bg-surface dark:bg-surface border-0 md:border md:border-slate-200/60 md:dark:border-white/[0.04] shadow-xs flex flex-col">
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 pb-[max(var(--safe-area-bottom,1.5rem),1.5rem)] md:pb-8">
-              <div key={activeSection} className="max-w-3xl animate-fade-in">
+              <div key={activeSection} className="max-w-3xl">
                 <ActiveComponent />
               </div>
             </div>
@@ -316,7 +316,7 @@ export default function SettingsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
           <div
-            className="absolute inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-xs"
+            className="absolute inset-0 bg-black/60 dark:bg-black/80"
             onClick={() => !isLoggingOut && setLogoutDialogOpen(false)}
           />
           {/* Dialog card */}

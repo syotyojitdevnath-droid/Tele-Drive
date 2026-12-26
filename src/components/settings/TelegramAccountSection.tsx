@@ -1,17 +1,7 @@
 import { useState, useEffect } from "react";
 import { logger } from "@/lib/logger";
 import { Trans, useTranslation } from "react-i18next";
-import {
-  Smartphone,
-  Database,
-  RefreshCw,
-  Copy,
-  Check,
-  Info,
-  ShieldCheck,
-  Cloud,
-  LogOut,
-} from "lucide-react";
+import { RefreshCw, Copy, Check } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import {
   deleteSecret,
@@ -91,7 +81,6 @@ export default function TelegramAccountSection() {
 
   const handleDisconnect = async () => {
     try {
-      // Push any queued index state before the client is destroyed.
       const { flushAllQueues } = await import("@/lib/storage/indexQueue");
       const flushResults = await flushAllQueues();
       const flushFailed = flushResults.filter((r) => r.status === "failed");
@@ -131,7 +120,7 @@ export default function TelegramAccountSection() {
   };
 
   return (
-    <div className="space-y-6 select-none">
+    <div className="space-y-5 select-none">
       <div className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">
           {t("account.title")}
@@ -142,174 +131,123 @@ export default function TelegramAccountSection() {
       </div>
 
       {!isAuthenticated ? (
-        <div className="p-8 border border-slate-200/90 dark:border-white/[0.06] rounded-2xl bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0C0D0F)] text-center shadow-xs">
-          <div className="h-12 w-12 rounded-full bg-[color:var(--c-EDF2FC)] dark:bg-[color:var(--c-060709)] border border-slate-200/60 dark:border-white/[0.06] flex items-center justify-center text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)] mx-auto mb-3">
-            <Smartphone className="h-6 w-6 stroke-[1.75]" />
-          </div>
-          <h4 className="font-semibold text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] text-sm">
+        <div className="rounded-2xl border border-slate-200/80 px-5 py-8 text-center dark:border-white/[0.06]">
+          <p className="text-sm font-medium text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">
             {t("account.notConnected.title")}
-          </h4>
-          <p className="text-xs text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] max-w-sm mx-auto mt-1 mb-5 leading-relaxed">
+          </p>
+          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]">
             {t("account.notConnected.description")}
           </p>
           <Button
-            className="rounded-full bg-[color:var(--c-0B57D0)] hover:bg-[color:var(--c-0842A0)] text-white dark:bg-[color:var(--c-1A73E8)] dark:hover:bg-[color:var(--c-1558B0)] font-medium px-6 h-10 text-xs shadow-xs cursor-pointer border-0"
+            className="mt-4 h-9 cursor-pointer rounded-full border-0 bg-[color:var(--c-0B57D0)] px-5 text-xs font-medium text-white shadow-none hover:bg-[color:var(--c-0842A0)] dark:bg-[color:var(--c-1A73E8)] dark:hover:bg-[color:var(--c-1558B0)]"
             onClick={() => navigate("/auth")}
           >
             {t("account.notConnected.connect")}
           </Button>
         </div>
       ) : (
-        <div className="space-y-4 animate-fade-in">
-          {/* Card 1: User Profile & Session */}
-          <div className="p-5 border border-slate-200/90 dark:border-white/[0.06] rounded-2xl bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0C0D0F)] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="h-11 w-11 rounded-full bg-[color:var(--c-C2E7FF)]/60 dark:bg-[color:var(--c-004A77)]/40 border border-[color:var(--c-0B57D0)]/20 dark:border-[color:var(--c-1A73E8)]/20 flex items-center justify-center text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)] shrink-0">
-                <Smartphone className="h-5 w-5" />
-              </div>
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] text-sm tracking-tight">
-                    {phoneNumber}
-                  </span>
-                  <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-medium text-[0.6875rem] px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                    <ShieldCheck className="h-3 w-3" />
-                    {t("account.activeSession")}
-                  </span>
-                </div>
-                <p className="text-xs text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]">
-                  {t("account.connectedVia")}
-                </p>
-              </div>
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-[color:var(--c-surface)] dark:border-white/[0.06] dark:bg-[color:var(--c-0C0D0F)]">
+          <div className="flex items-center justify-between gap-3 px-4 py-4">
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-semibold tracking-tight text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">
+                {phoneNumber}
+              </p>
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-[color:var(--c-747775)] dark:text-[color:var(--c-8E918F)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {t("account.activeSession")}
+              </p>
             </div>
-
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-full text-xs font-medium border border-slate-200 dark:border-rose-500/20 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 shrink-0 w-full sm:w-auto cursor-pointer h-9 px-4 gap-1.5"
+            <button
+              type="button"
               onClick={handleDisconnect}
+              className="shrink-0 cursor-pointer text-xs font-medium text-rose-600 dark:text-rose-400"
             >
-              <LogOut className="h-3.5 w-3.5" />
               {t("account.disconnect")}
-            </Button>
+            </button>
           </div>
 
-          {/* Card 2: Active Storage Channel */}
-          <div className="p-5 border border-slate-200/90 dark:border-white/[0.06] rounded-2xl bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0C0D0F)] shadow-xs space-y-4">
-            <div className="flex items-start gap-3.5">
-              <div className="h-11 w-11 rounded-full bg-[color:var(--c-C2E7FF)]/60 dark:bg-[color:var(--c-004A77)]/40 border border-[color:var(--c-0B57D0)]/20 dark:border-[color:var(--c-1A73E8)]/20 flex items-center justify-center text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)] shrink-0 mt-0.5">
-                <Database className="h-5 w-5" />
+          <div className="border-t border-slate-200/70 px-4 py-4 dark:border-white/[0.06]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-[color:var(--c-747775)] dark:text-[color:var(--c-8E918F)]">
+                  {t("account.channel.title")}
+                </p>
+                <p className="mt-1 text-sm font-medium text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">
+                  TeleDrive Storage
+                </p>
+                <p className="mt-0.5 truncate font-mono text-xs text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]">
+                  {channelId || t("account.channel.loading")}
+                </p>
               </div>
-              <div className="space-y-2 flex-1 min-w-0">
-                <div>
-                  <h4 className="text-sm font-semibold text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">
-                    {t("account.channel.title")}
-                  </h4>
-                  <p className="text-xs text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] leading-relaxed mt-0.5">
-                    {t("account.channel.description")}
-                  </p>
-                </div>
-
-                {/* Structured Channel Details */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                  <div className="p-3 rounded-xl bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-060709)] border border-slate-200/60 dark:border-white/[0.06] space-y-1">
-                    <span className="text-[0.6875rem] font-medium text-[color:var(--c-747775)] dark:text-[color:var(--c-8E918F)] block">
-                      {t("account.channel.name")}
-                    </span>
-                    <div className="flex items-center gap-1.5 font-medium text-xs text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]">
-                      <Cloud className="h-3.5 w-3.5 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)]" />
-                      <span>TeleDrive Storage</span>
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-060709)] border border-slate-200/60 dark:border-white/[0.06] space-y-1">
-                    <span className="text-[0.6875rem] font-medium text-[color:var(--c-747775)] dark:text-[color:var(--c-8E918F)] block">
-                      {t("account.channel.id")}
-                    </span>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)] truncate">
-                        {channelId || t("account.channel.loading")}
-                      </span>
-                      {channelId && (
-                        <button
-                          type="button"
-                          onClick={handleCopyChannelId}
-                          className="h-6 w-6 rounded-md hover:bg-slate-200 dark:hover:bg-white/[0.08] flex items-center justify-center text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] transition-colors cursor-pointer"
-                          title={t("account.channel.copyId")}
-                        >
-                          {copiedId ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              {channelId && (
+                <button
+                  type="button"
+                  onClick={handleCopyChannelId}
+                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[color:var(--c-444746)] hover:bg-[color:var(--c-F0F4F9)] dark:text-[color:var(--c-C4C7C5)] dark:hover:bg-white/[0.06]"
+                  title={t("account.channel.copyId")}
+                >
+                  {copiedId ? (
+                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              )}
             </div>
 
-            <div className="flex flex-wrap gap-2.5 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-full text-xs font-medium border border-slate-300 dark:border-white/[0.08] hover:bg-[color:var(--c-F0F4F9)] dark:hover:bg-white/[0.06] text-slate-700 dark:text-slate-200 cursor-pointer flex items-center gap-1.5 h-9 px-4"
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
                 disabled={isSyncing}
                 onClick={handleSyncNow}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[color:var(--c-F0F4F9)] px-3 text-xs font-medium text-[color:var(--c-1F1F1F)] disabled:opacity-60 dark:bg-white/[0.06] dark:text-[color:var(--c-E3E3E3)]"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", isSyncing && "animate-spin")} />
                 {isSyncing ? t("account.syncing") : t("account.syncNow")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-full text-xs font-medium border border-slate-300 dark:border-white/[0.08] hover:bg-[color:var(--c-F0F4F9)] dark:hover:bg-white/[0.06] text-slate-700 dark:text-slate-200 cursor-pointer h-9 px-4"
+              </button>
+              <button
+                type="button"
                 onClick={() => setIsDialogOpen(true)}
+                className="inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-xs font-medium text-[color:var(--c-444746)] hover:bg-[color:var(--c-F0F4F9)] dark:text-[color:var(--c-C4C7C5)] dark:hover:bg-white/[0.06]"
               >
                 {t("account.switchChannel")}
-              </Button>
-            </div>
-          </div>
-
-          {/* Architecture Callout */}
-          <div className="p-4 rounded-2xl bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-060709)] border border-slate-200/60 dark:border-white/[0.06] flex items-start gap-3 text-xs text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] leading-relaxed">
-            <Info className="h-4.5 w-4.5 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)] shrink-0 mt-0.5" />
-            <div>
-              <Trans
-                t={t}
-                i18nKey="account.architecture"
-                components={{ strong: <strong className="text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]" /> }}
-              />
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Change storage channel dialog */}
+      <p className="text-xs leading-relaxed text-[color:var(--c-747775)] dark:text-[color:var(--c-8E918F)]">
+        <Trans
+          t={t}
+          i18nKey="account.architecture"
+          components={{ strong: <strong className="font-medium text-[color:var(--c-1F1F1F)] dark:text-[color:var(--c-E3E3E3)]" /> }}
+        />
+      </p>
+
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="w-[calc(100%-2rem)] sm:w-full max-w-md bg-[color:var(--c-surface)] dark:bg-[color:var(--c-0E1015)] border border-slate-200/90 dark:border-white/[0.08] p-6 rounded-2xl sm:rounded-3xl shadow-2xl">
+        <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200/90 bg-[color:var(--c-surface)] p-6 shadow-2xl dark:border-white/[0.08] dark:bg-[color:var(--c-0E1015)] sm:rounded-3xl">
           <DialogHeader>
-            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+            <DialogTitle className="text-base font-semibold text-slate-900 dark:text-white">
               {t("account.switchDialog.title")}
             </DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+            <DialogDescription className="text-sm text-slate-600 dark:text-slate-300">
               {t("account.switchDialog.description")}
             </DialogDescription>
           </DialogHeader>
-          <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-xs text-amber-800 dark:text-amber-300 leading-relaxed font-medium">
-            ⚠️ <Trans t={t} i18nKey="account.switchDialog.warning" components={{ strong: <strong /> }} />
-          </div>
-          <DialogFooter className="gap-2 sm:gap-2 mt-4">
+          <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-300">
+            <Trans t={t} i18nKey="account.switchDialog.warning" components={{ strong: <strong /> }} />
+          </p>
+          <DialogFooter className="mt-4 gap-2">
             <Button
               variant="outline"
-              className="rounded-xl text-xs font-medium border-slate-300 dark:border-white/[0.08] hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+              className="rounded-full text-xs font-medium"
               onClick={() => setIsDialogOpen(false)}
             >
               {t("account.switchDialog.cancel")}
             </Button>
             <Button
-              className="rounded-xl bg-[color:var(--c-0B57D0)] hover:bg-[color:var(--c-0842A0)] text-white dark:bg-blue-600 dark:hover:bg-blue-500 font-medium text-xs cursor-pointer border-0 shadow-sm"
+              className="cursor-pointer rounded-full border-0 bg-[color:var(--c-0B57D0)] text-xs font-medium text-white hover:bg-[color:var(--c-0842A0)] dark:bg-blue-600 dark:hover:bg-blue-500"
               onClick={async () => {
                 setIsDialogOpen(false);
                 try {

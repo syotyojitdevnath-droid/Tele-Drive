@@ -9,6 +9,21 @@ html.teledrive-privacy-shield #root {
   transition: filter 0.15s ease-out;
 }
 
+/* Backdrop blur repaints the whole WebView on a phone. Solid colour is enough. */
+@media (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .animate-slide-up-fade,
+  .animate-fade-in {
+    animation: none;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
