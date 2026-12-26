@@ -489,6 +489,8 @@
     "toastView": "View",
     "dialog": {
       "title": "New update available",
+      "downloadLatest": "Latest version available to download",
+      "download": "Download APK",
       "later": "Later",
       "install": "Update now"
     },
