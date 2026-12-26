@@ -81,20 +81,19 @@ export interface PassArgs {
   maxUploadsPerPass?: number;
   /** How many uploaded files are batched into one catalog save. */
   catalogBatchSize?: number;
+  /** How long one catalog save may take before this pass tries it again. */
+  catalogConfirmTimeoutMs?: number;
   /** Stops the pass, also in the middle of a file. What Telegram already has is not sent again. */
   signal?: AbortSignal;
   /** Checked before each upload. When true, the pass stops after the current file. */
   isCancelled?: () => boolean;
 }
 
-/** How long one catalog save may block a pass. The upload loop does not wait on it. */
-const CATALOG_CONFIRM_TIMEOUT_MS = 12_000;
-/** After a timed-out catalog save, try again soon. A manual refresh is not required. */
+/** How long one catalog save may take. An index write is allowed 20s, and a slow link needs another try. */
+const CATALOG_CONFIRM_TIMEOUT_MS = 45_000;
+/** After a catalog save that is still running, try again soon. This is not a failed upload. */
 const CATALOG_RETRY_DELAY_MS = 2_000;
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 export function retryBackoffMs(attempts: number): number {
   const base = 60_000 * 2 ** Math.max(0, attempts - 1);
   return Math.min(base, 60 * 60_000);
@@ -109,6 +108,7 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
   const { pair, scanner, uploader, queue, tracker, now } = args;
   const maxUploads = args.maxUploadsPerPass ?? 50;
   const batchSize = Math.max(1, args.catalogBatchSize ?? 10);
+  const confirmTimeoutMs = args.catalogConfirmTimeoutMs ?? CATALOG_CONFIRM_TIMEOUT_MS;
   const report: PassReport = {
     scanned: 0,
     skippedInvalidPaths: 0,
@@ -201,16 +201,14 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
     if (batch.length === 0) return;
     try {
       if (uploader.confirmCatalog) {
-        const confirm = uploader.confirmCatalog(pair);
-        confirm.catch(() => {});
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([
-            confirm,
+            uploader.confirmCatalog(pair),
             new Promise<never>((_, reject) => {
               timer = setTimeout(
                 () => reject(new Error("catalog confirm timed out")),
-                CATALOG_CONFIRM_TIMEOUT_MS,
+                confirmTimeoutMs,
               );
             }),
           ]);
@@ -233,15 +231,19 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const delay = message.includes("timed out") ? CATALOG_RETRY_DELAY_MS : retryBackoffMs(1);
+      // A slow catalog save is not a broken file. The bytes are already in Telegram.
+      // Leave the job pending so the next pass adopts that message instead of failing it.
+      const slow = message.includes("timed out");
       for (const job of batch) {
         if (queue.get(job.key)?.status !== "uploading") continue;
+        if (slow) {
+          queue.release(job.key);
+          const current = queue.get(job.key);
+          if (current) current.retryAt = now() + CATALOG_RETRY_DELAY_MS;
+          continue;
+        }
         const attempts = queue.get(job.key)?.attempts ?? 1;
-        queue.markFailed(
-          job.key,
-          `catalog: ${message}`,
-          now() + (message.includes("timed out") ? delay : retryBackoffMs(attempts)),
-        );
+        queue.markFailed(job.key, `catalog: ${message}`, now() + retryBackoffMs(attempts));
         report.failed++;
       }
     }
@@ -292,14 +294,9 @@ export async function runSyncPass(args: PassArgs): Promise<PassReport> {
     }
   } finally {
     scheduleConfirm();
-    // Uploads already moved on. Wait for the catalog chain, but never longer than one
-    // extra confirm, so the last file cannot sit on a flood-wait for the whole index.
-    await Promise.race([confirmChain, sleep(CATALOG_CONFIRM_TIMEOUT_MS)]);
-    for (const job of queue.toJSON()) {
-      if (job.pairId !== pair.id || job.status !== "uploading") continue;
-      queue.markFailed(job.key, "catalog: catalog confirm timed out", now() + CATALOG_RETRY_DELAY_MS);
-      report.failed++;
-    }
+    // Each batch already has its own limit. Waiting here lets a slow save finish
+    // instead of marking files failed while the save is still running.
+    await confirmChain;
   }
   return report;
 }

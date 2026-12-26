@@ -122,7 +122,7 @@ export default function PairCard({ pair, runtime }: { pair: FolderPair; runtime:
       <dl className="grid grid-cols-5 gap-2 text-center">
         {counts.map((c) => (
           <div key={c.key} className="min-w-0 rounded-lg bg-slate-50 dark:bg-white/[0.04] px-1 py-2">
-            <dt className="truncate text-[0.65rem] text-slate-500 dark:text-slate-400">{t(`counts.${c.key}`)}</dt>
+            <dt className="text-[0.62rem] leading-tight text-slate-500 dark:text-slate-400">{t(`counts.${c.key}`)}</dt>
             <dd className="text-sm font-semibold tabular-nums">{c.value}</dd>
           </div>
         ))}

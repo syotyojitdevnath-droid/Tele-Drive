@@ -51,6 +51,17 @@ interface RunTotals {
   uploaded: number;
 }
 
+/** When a job that is not running yet should be tried, including a catalog save that is still finishing. */
+function earliestRetry(jobs: SyncJob[], now: number): number | null {
+  let next: number | null = null;
+  for (const job of jobs) {
+    if (job.status !== "pending" && job.status !== "failed") continue;
+    if (job.retryAt <= now) continue;
+    if (next === null || job.retryAt < next) next = job.retryAt;
+  }
+  return next;
+}
+
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -116,6 +127,8 @@ export function createSyncRunner(deps: SyncRunnerDeps): SyncRunner {
     const controller = new AbortController();
     current = { pairId: pair.id, controller };
     const stopsBefore = stopCount;
+    // Keep Android awake for the whole pass, including the folder scan and the catalog save.
+    markFolderSyncSending();
     // Between two passes of one run the status stays "uploading".
     patch(pair.id, { ...(reason ? { status: "scanning" as const } : {}), current: null });
     let manifestState: PairManifest | null = null;
@@ -196,6 +209,7 @@ export function createSyncRunner(deps: SyncRunnerDeps): SyncRunner {
     };
     const pausedUntil = queue.pausedUntil > now ? queue.pausedUntil : null;
     const more = !stopped && isPairEnabled(pairId) && pausedUntil === null && queue.nextRunnable(now) !== undefined;
+    const retryAt = earliestRetry(jobs, now);
 
     let status: PairStatus;
     if (!isPairEnabled(pairId)) status = "paused";
@@ -205,12 +219,16 @@ export function createSyncRunner(deps: SyncRunnerDeps): SyncRunner {
     else if (pending > 0 || report.waitingForStability > 0) status = "idle";
     else status = "upToDate";
 
+    const catalogWaiting = jobs.some((job) => job.status === "pending" && job.retryAt > now);
     patch(pairId, {
       status,
       counts,
       current: null,
       lastScanAt: now,
-      lastSuccessAt: failed.length === 0 && !stopped ? now : runtimeOf(pairId).lastSuccessAt,
+      lastSuccessAt:
+        report.uploaded > 0 || (!catalogWaiting && failed.length === 0 && !stopped)
+          ? now
+          : runtimeOf(pairId).lastSuccessAt,
       lastError: failed[0]?.lastError ?? null,
       pausedUntil,
       // Only a folder that is fully uploaded may silence the background check.
@@ -221,7 +239,6 @@ export function createSyncRunner(deps: SyncRunnerDeps): SyncRunner {
       const waits: number[] = [];
       if (report.waitingForStability > 0) waits.push(windowMs + 500);
       if (pausedUntil !== null) waits.push(pausedUntil - now + 1_000);
-      const retryAt = queue.nextRetryAt();
       if (retryAt !== null) waits.push(Math.max(1_000, retryAt - now));
       if (waits.length > 0) deps.scheduleNext?.(pairId, Math.min(...waits));
     }

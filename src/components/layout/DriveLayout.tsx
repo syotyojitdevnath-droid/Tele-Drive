@@ -206,6 +206,21 @@ const IndexQueuePill = React.memo(function IndexQueuePill() {
   );
 });
 
+/** True when the list under the finger is already scrolled, so a downward move is a scroll, not a refresh. */
+function contentIsScrolled(target: EventTarget | null, boundary: EventTarget): boolean {
+  let node = target instanceof Element ? target : null;
+  const stop = boundary instanceof Element ? boundary : null;
+  while (node && node !== stop) {
+    if (node instanceof HTMLElement) {
+      const overflow = window.getComputedStyle(node).overflowY;
+      const scrolls = overflow === "auto" || overflow === "scroll" || overflow === "overlay";
+      if (scrolls && node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 0) return true;
+    }
+    node = node.parentElement;
+  }
+  return stop instanceof HTMLElement && stop.scrollTop > 0;
+}
+
 export default function DriveLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -497,31 +512,36 @@ export default function DriveLayout() {
   }, [archiveMultiple, moveMultipleFilesOrFolders, moveMultipleToTrash, phoneNumber, starMultiple]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    const mainEl = e.currentTarget;
-    if (mainEl.scrollTop === 0) {
-      touchStartRef.current = e.touches[0].clientY;
-    } else {
+    // The shell does not scroll. The list inside it does. A pull is only a pull when that list is at the top.
+    if (contentIsScrolled(e.target, e.currentTarget)) {
       touchStartRef.current = 0;
+      return;
     }
+    touchStartRef.current = e.touches[0].clientY;
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (touchStartRef.current === 0 || isRefreshing) return;
+    if (contentIsScrolled(e.target, e.currentTarget)) {
+      touchStartRef.current = 0;
+      setPullProgress(0);
+      return;
+    }
     const currentY = e.touches[0].clientY;
     const deltaY = currentY - touchStartRef.current;
     
     if (deltaY > 0) {
       const progress = Math.min(Math.round((deltaY / 120) * 100), 100);
       setPullProgress(progress);
-      
-      if (deltaY > 10) {
-        if (e.cancelable) e.preventDefault();
-      }
     }
   };
 
   const handleTouchEnd = async () => {
-    if (touchStartRef.current === 0 || isRefreshing) return;
+    if (touchStartRef.current === 0 || isRefreshing) {
+      touchStartRef.current = 0;
+      if (!isRefreshing) setPullProgress(0);
+      return;
+    }
     touchStartRef.current = 0;
     
     if (pullProgress >= 80) {
@@ -925,14 +945,18 @@ export default function DriveLayout() {
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
+          onTouchCancel={() => {
+            touchStartRef.current = 0;
+            if (!isRefreshing) setPullProgress(0);
+          }}
           className={cn(
             DRIVE_MAIN_CLASS,
             "bg-surface dark:bg-surface md:mr-4 md:mb-4 md:rounded-3xl md:border md:border-slate-200/60 md:dark:border-white/[0.03] md:shadow-xs border-0 relative z-10",
           )}
         >
           <IndexLoadBanner />
-          {/* Mobile FAB */}
-          {isMobile && <NewActionButton isFab />}
+          {/* Mobile FAB. Folder Sync has its own add button, and this one covered the cards. */}
+          {isMobile && !location.pathname.startsWith("/drive/folder-sync") && <NewActionButton isFab />}
           {/* Pull to refresh spinner */}
           {(pullProgress > 0 || isRefreshing) && (
             <div

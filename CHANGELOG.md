@@ -2,6 +2,13 @@
 
 All notable changes to TeleDrive, newest first. Entries under **Unreleased** are not yet in a tagged release.
 
+## 0.1.12 — 26 December 2026
+
+### Fixed
+- Folder Sync no longer marks a photo or video as failed when the catalog save is only slow. The file stays queued and is tried again. A real save error is still shown.
+- Scrolling Folder Sync no longer pulls a spinner over the page. The add button no longer covers the folder cards.
+- A running Folder Sync keeps going when the app is in the background.
+
 ## 0.1.11 — 26 December 2026
 
 ### Fixed

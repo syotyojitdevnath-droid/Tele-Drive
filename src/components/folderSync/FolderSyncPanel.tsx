@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FolderSync, Plus } from "lucide-react";
 import { defaultRuntime, useFolderSyncStore } from "@/lib/folderSync/store";
+import { resumePair } from "@/lib/folderSync/pairActions";
 import AddPairForm from "@/components/folderSync/AddPairForm";
 import BackgroundSection from "@/components/folderSync/BackgroundSection";
 import PairCard from "@/components/folderSync/PairCard";
@@ -13,6 +14,15 @@ export default function FolderSyncPanel() {
   const pairs = useFolderSyncStore((s) => s.pairs);
   const runtime = useFolderSyncStore((s) => s.runtime);
   const [adding, setAdding] = useState(false);
+
+  // A folder can be left "Paused" while it is still switched on, after a sync was interrupted.
+  // Turn it back on. A folder the user actually paused stays off.
+  useEffect(() => {
+    const state = useFolderSyncStore.getState();
+    for (const pair of state.pairs) {
+      if (pair.enabled && state.runtime[pair.id]?.status === "paused") resumePair(pair.id);
+    }
+  }, []);
 
   return (
     <div className="space-y-5">

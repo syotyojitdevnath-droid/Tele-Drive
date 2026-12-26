@@ -67,6 +67,7 @@ export function pausePair(id: string): void {
 
 export function resumePair(id: string): void {
   store().setEnabled(id, true);
+  store().patchRuntime(id, { status: "scanning", current: null });
   void folderSyncRunner.runPair(id, "resume");
 }
 

@@ -275,6 +275,50 @@ describe("runSyncPass: catalog confirmation", () => {
     expect(h.manifest).toHaveLength(5);
   });
 
+  it("does not call a slow catalog save a failed upload", async () => {
+    const h = harness([photo("a.jpg")]);
+    const uploader: SyncUploader = {
+      upload: vi.fn(async () => {}),
+      confirmCatalog: vi.fn(() => new Promise<void>(() => {})),
+    };
+    const report = await runSyncPass({
+      pair,
+      scanner: h.tree.scanner,
+      uploader,
+      queue: h.queue,
+      manifest: h.manifest,
+      tracker: h.tracker,
+      now: h.now,
+      catalogConfirmTimeoutMs: 20,
+    });
+    expect(report.failed).toBe(0);
+    expect(report.uploaded).toBe(0);
+    expect(h.manifest).toEqual([]);
+    expect(h.queue.toJSON()[0]?.status).toBe("pending");
+    expect(h.queue.toJSON()[0]?.lastError).toBeUndefined();
+  });
+
+  it("still confirms a catalog save that takes longer than the old 12 second limit", async () => {
+    const h = harness([photo("a.jpg")]);
+    const uploader: SyncUploader = {
+      upload: vi.fn(async () => {}),
+      confirmCatalog: vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 30))),
+    };
+    const report = await runSyncPass({
+      pair,
+      scanner: h.tree.scanner,
+      uploader,
+      queue: h.queue,
+      manifest: h.manifest,
+      tracker: h.tracker,
+      now: h.now,
+      catalogConfirmTimeoutMs: 200,
+    });
+    expect(report.uploaded).toBe(1);
+    expect(report.failed).toBe(0);
+    expect(h.manifest).toHaveLength(1);
+  });
+
   it("confirms uploads that finished before a FLOOD_WAIT stopped the pass", async () => {
     const h = harness([photo("a.jpg", 10, 100), photo("b.jpg", 10, 200)]);
     let calls = 0;
