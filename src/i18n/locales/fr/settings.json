@@ -184,7 +184,7 @@
     "themes": {
       "light": {
         "label": "Clair",
-        "description": "Thème clair épuré avec l'esthétique Google Drive"
+        "description": "Thème clair épuré à contraste élevé"
       },
       "dark": {
         "label": "Sombre",
@@ -195,7 +195,7 @@
         "description": "Synchronisation automatique avec l'apparence de votre système d'exploitation"
       }
     },
-    "callout": "<strong>Synchronisation des thèmes :</strong> TeleDrive utilise la palette de couleurs HSL de Google Drive en modes clair (`#F8FAFD`) et sombre (`#131314`), garantissant un contraste élevé et réduisant la fatigue oculaire."
+    "callout": "<strong>Synchronisation des thèmes :</strong> TeleDrive utilise sa propre palette de couleurs HSL en modes clair (`#F8FAFD`) et sombre (`#131314`), garantissant un contraste élevé et réduisant la fatigue oculaire."
   },
   "storage": {
     "title": "Stockage et Cache",

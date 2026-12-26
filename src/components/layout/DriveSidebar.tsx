@@ -45,14 +45,14 @@ export const DriveSidebar = React.memo(function DriveSidebar({
 
   return (
     <div className="flex flex-col h-full bg-background select-none">
-      {/* Google Drive "+ New" button — Desktop only (Mobile uses the FAB) */}
+      {/* "+ New" button — Desktop only (Mobile uses the FAB) */}
       {!isMobile && (
         <div className="px-4 pt-3 pb-3">
           <NewActionButton />
         </div>
       )}
 
-      {/* Navigation items: Google Drive full-rounded pills */}
+      {/* Navigation items: full-rounded pills */}
       <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -127,7 +127,7 @@ export const DriveSidebar = React.memo(function DriveSidebar({
         )}
       </nav>
 
-      {/* Storage panel: Google Drive Cloud Storage meter */}
+      {/* Storage panel: cloud storage meter */}
       <div className="px-5 pb-[max(var(--safe-area-bottom,0px),24px)] pt-3.5 space-y-2.5 select-none border-t border-slate-200/50 dark:border-white/[0.04]">
         <div className="flex items-center gap-2 text-xs font-semibold text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)]">
           <Cloud className="h-4.5 w-4.5 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-A8C7FA)]" />

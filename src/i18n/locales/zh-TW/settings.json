@@ -168,7 +168,7 @@
     "themes": {
       "light": {
         "label": "光",
-        "description": "乾淨、高對比度的淺色主題，帶有 Google 雲端硬碟畫布"
+        "description": "乾淨、高對比度的淺色主題"
       },
       "dark": {
         "label": "黑暗的",
@@ -179,7 +179,7 @@
         "description": "自動與您的作業系統外觀同步"
       }
     },
-    "callout": "<strong>主題同步</strong>：TeleDrive 在淺色 (`#F8FAFD`) 和深色 (`#131314`) 表面上使用 Google Drive 精選的 HSL 顏色標記，確保高對比度並減少眼睛疲勞。"
+    "callout": "<strong>主題同步</strong>：TeleDrive 在淺色 (`#F8FAFD`) 和深色 (`#131314`) 表面上使用自己的 HSL 顏色標記，確保高對比度並減少眼睛疲勞。"
   },
   "storage": {
     "title": "貯存",

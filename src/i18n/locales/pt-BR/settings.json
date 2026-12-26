@@ -173,7 +173,7 @@
     "themes": {
       "light": {
         "label": "Claro",
-        "description": "Tema claro, limpo e de alto contraste, com a tela do Google Drive"
+        "description": "Tema claro, limpo e de alto contraste"
       },
       "dark": {
         "label": "Escuro",
@@ -184,7 +184,7 @@
         "description": "Acompanha automaticamente a aparência do seu sistema operacional"
       }
     },
-    "callout": "<strong>Sincronização do tema:</strong> o TeleDrive usa os tokens de cor HSL do Google Drive nas superfícies clara (`#F8FAFD`) e escura (`#131314`), garantindo alto contraste e menos cansaço visual."
+    "callout": "<strong>Sincronização do tema:</strong> o TeleDrive usa os próprios tokens de cor HSL nas superfícies clara (`#F8FAFD`) e escura (`#131314`), garantindo alto contraste e menos cansaço visual."
   },
   "storage": {
     "title": "Armazenamento",

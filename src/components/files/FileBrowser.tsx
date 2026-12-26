@@ -1894,7 +1894,7 @@ export function FileBrowser({ folderPath = "/", mode = "drive", searchQuery = ""
         </div>
       )}
 
-      {/* Filters and Sorting: Google Drive filter chips & sort */}
+      {/* Filters and sorting: filter chips and sort */}
       <div className="flex items-center justify-between gap-2 py-0.5 shrink-0 select-none">
         {/* Category Filter Chips */}
         <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar scroll-smooth py-0.5">

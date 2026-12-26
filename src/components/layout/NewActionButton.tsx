@@ -10,7 +10,7 @@ import { FolderPlus, Upload, Folder } from "lucide-react";
 import { triggerFilePicker, triggerFolderPicker } from "@/lib/upload/fileSelector";
 import { cn } from "@/lib/utils";
 
-// Google Drive multi-color Plus icon
+// Multi-color Plus icon
 export function GooglePlusIcon({ className }: { className?: string }) {
   return (
     <svg className={cn("h-7 w-7 shrink-0", className)} viewBox="0 0 24 24" fill="none">

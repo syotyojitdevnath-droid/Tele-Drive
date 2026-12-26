@@ -715,7 +715,7 @@ export default function DriveLayout() {
       onDrop={handleDrop}
       className="flex flex-col h-[100dvh] min-h-[100dvh] overflow-hidden bg-background text-foreground relative overscroll-none"
     >
-      {/* Drag & Drop full screen overlay: Google Drive styled */}
+      {/* Drag & Drop full screen overlay */}
       {isDragging && (
       <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[color:var(--c-EDF2FC)]/90 dark:bg-surface/90 backdrop-blur-sm border-2 border-dashed border-[color:var(--c-0B57D0)] m-4 rounded-3xl animate-in fade-in zoom-in-95 duration-200 select-none pointer-events-none">
           <div className="flex flex-col items-center gap-4 text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-A8C7FA)]">
@@ -728,7 +728,7 @@ export default function DriveLayout() {
         </div>
       )}
       
-      {/* Topbar: Mobile Google Drive Search Pill & Desktop Workspace App Bar */}
+      {/* Topbar: mobile search pill and desktop workspace app bar */}
       {isMobile ? (
         <header className="relative z-40 flex items-center px-2.5 sm:px-3 h-[calc(3.5rem+var(--safe-area-top,0px))] pt-[var(--safe-area-top,0px)] pb-1.5 shrink-0 bg-background select-none">
           {mobileSearchOpen ? (
@@ -747,7 +747,7 @@ export default function DriveLayout() {
             </div>
           ) : (
             <div className="w-full flex items-center gap-1.5 sm:gap-2">
-              {/* Google Drive Mobile Floating Search Bar */}
+              {/* Mobile floating search bar */}
               <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 h-11 sm:h-12 px-2 sm:px-2.5 rounded-full bg-[color:var(--c-F0F4F9)] dark:bg-[color:var(--c-161719)] border border-slate-200/80 dark:border-white/[0.04] shadow-xs">
                 <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
                   <SheetTrigger asChild>
@@ -910,7 +910,7 @@ export default function DriveLayout() {
         </div>
       )}
 
-      {/* Main shell: Google Drive Canvas + Surface sheet */}
+      {/* Main shell: canvas and surface sheet */}
       <div className="flex flex-1 overflow-hidden bg-background">
         {/* Sidebar (Desktop) */}
         {!isMobile && (
@@ -932,7 +932,7 @@ export default function DriveLayout() {
           </aside>
         )}
 
-        {/* Main Content Area: Google Drive Rounded Surface Sheet Container */}
+        {/* Main content area: rounded surface sheet */}
         <main
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
@@ -970,7 +970,7 @@ export default function DriveLayout() {
         </main>
       </div>
 
-      {/* Bottom Nav (Mobile): Material You 3 Google Drive pattern */}
+      {/* Bottom nav (mobile) */}
       {isMobile && (
         <nav className="fixed bottom-0 left-0 right-0 h-[calc(var(--mobile-nav-height)+var(--safe-area-bottom,0px))] border-t border-slate-200/80 dark:border-white/[0.06] bg-background flex items-center justify-around z-40 pb-[var(--safe-area-bottom,0px)] pt-0.5 sm:pt-1 select-none">
           {mobileNavTabs.map((item) => {

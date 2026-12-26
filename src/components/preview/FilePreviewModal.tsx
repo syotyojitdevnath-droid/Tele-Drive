@@ -736,7 +736,7 @@ export function FilePreviewModal({ file, initialEditMode = false, onClose, onFil
     }
   }, []);
 
-  // ── Theme-derived surface colors (Google Drive Material 3) ───────────────
+  // ── Theme-derived surface colors ─────────────────────────────────────
   const colors = useMemo(() => isDark ? {
     bg:         "#000000",
     topbar:     "#0a0a0a",

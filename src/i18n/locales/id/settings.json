@@ -184,7 +184,7 @@
     "themes": {
       "light": {
         "label": "Terang",
-        "description": "Tema terang bersih dengan kanvas Google Drive"
+        "description": "Tema terang bersih dengan kontras tinggi"
       },
       "dark": {
         "label": "Gelap",
@@ -195,7 +195,7 @@
         "description": "Secara otomatis disinkronkan dengan tampilan sistem operasi Anda"
       }
     },
-    "callout": "<strong>Sinkronisasi Tema:</strong> TeleDrive menggunakan token warna HSL Google Drive di permukaan terang (`#F8FAFD`) dan gelap (`#131314`), memastikan kontras tinggi dan mengurangi ketegangan mata."
+    "callout": "<strong>Sinkronisasi Tema:</strong> TeleDrive menggunakan token warna HSL sendiri di permukaan terang (`#F8FAFD`) dan gelap (`#131314`), memastikan kontras tinggi dan mengurangi ketegangan mata."
   },
   "storage": {
     "title": "Penyimpanan & Cache",

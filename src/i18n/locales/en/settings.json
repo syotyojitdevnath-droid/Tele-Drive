@@ -189,7 +189,7 @@
     "themes": {
       "light": {
         "label": "Light",
-        "description": "Clean, high-contrast light theme with Google Drive canvas"
+        "description": "Clean, high-contrast light theme"
       },
       "dark": {
         "label": "Dark",
@@ -200,7 +200,7 @@
         "description": "Automatically syncs with your operating system appearance"
       }
     },
-    "callout": "<strong>Theme Synchronization:</strong> TeleDrive uses Google Drive's curated HSL color tokens across both light (`#F8FAFD`) and dark (`#131314`) surfaces, ensuring high contrast and reduced eye strain."
+    "callout": "<strong>Theme Synchronization:</strong> TeleDrive uses its own HSL color tokens across both light (`#F8FAFD`) and dark (`#131314`) surfaces, ensuring high contrast and reduced eye strain."
   },
   "storage": {
     "title": "Storage",

@@ -70,9 +70,6 @@ export default function AboutSection() {
         <p className="text-sm font-medium text-[color:var(--c-0B57D0)] dark:text-[color:var(--c-8AB4F8)]">
           Main Developer & Project Creator
         </p>
-        <p className="text-sm text-[color:var(--c-444746)] dark:text-[color:var(--c-C4C7C5)] leading-relaxed pt-1">
-          TeleDrive was developed with assistance from ChatGPT, Claude, and Grok. These tools provided development assistance throughout the development process. The main developer and project creator is Syotyojit Dev Nath Ovi.
-        </p>
       </div>
 
       <a
