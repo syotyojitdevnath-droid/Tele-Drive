@@ -17,7 +17,7 @@ const source = readFileSync(
 
 describe("LockScreen developer credit", () => {
   it("renders the exact credit text exactly once", () => {
-    const occurrences = source.split("Developed by Ovi Nath").length - 1;
+    const occurrences = source.split("Developed by Syotyojit Dev Nath Ovi").length - 1;
     expect(occurrences).toBe(1);
   });
 

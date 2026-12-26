@@ -12,7 +12,7 @@ Chronological notes: changes, decisions, tests, failures and commits. Newest ent
 
 ## R1 — lock-screen developer credit (`bcedd9a`)
 
-- Added "Developed by Ovi Nath" to the bottom of `src/components/auth/LockScreen.tsx`, under the "Forgot passcode?" footer, with spacing for the existing layout.
+- Added "Developed by Syotyojit Dev Nath Ovi" to the bottom of `src/components/auth/LockScreen.tsx`, under the "Forgot passcode?" footer, with spacing for the existing layout.
 - Test: `src/components/auth/__tests__/LockScreenCredit.test.ts` checks the layout contract in the source. It does not render the screen. A first version matched the wrong line and was corrected.
 - Not verified: short and tall screens, safe-area padding, and behaviour after unlocking (device).
 

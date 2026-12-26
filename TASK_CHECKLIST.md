@@ -23,7 +23,7 @@ Checkbox: `[x]` means implemented in code; `[ ]` means not done or not verified.
 
 ## R1 — Lock-screen developer credit
 
-- [x] "Developed by Ovi Nath" shown at the bottom of `LockScreen` — IMPLEMENTED — `src/components/auth/LockScreen.tsx`; TESTED — `LockScreenCredit.test.ts` (source-contract test, not a render test)
+- [x] "Developed by Syotyojit Dev Nath Ovi" shown at the bottom of `LockScreen` — IMPLEMENTED — `src/components/auth/LockScreen.tsx`; TESTED — `LockScreenCredit.test.ts` (source-contract test, not a render test)
 - [x] Biometric, PIN, passphrase and recovery behaviour unchanged — TESTED — full suite passes
 - [ ] Credit and "Forgot passcode?" visible on short and tall screens — NOT VERIFIED ON DEVICE
 - [ ] Credit does not float over the main UI after unlock — NOT VERIFIED ON DEVICE
@@ -238,7 +238,7 @@ Checkbox: `[x]` means implemented in code; `[ ]` means not done or not verified.
 
 ## Section 12 — Definition of done
 
-- [ ] Lock screen shows "Developed by Ovi Nath" at the bottom — implemented and source-tested; NOT VERIFIED ON DEVICE
+- [ ] Lock screen shows "Developed by Syotyojit Dev Nath Ovi" at the bottom — implemented and source-tested; NOT VERIFIED ON DEVICE
 - [ ] Manual uploads continue in the Android background — IMPLEMENTED, no unit tests yet; NOT VERIFIED ON DEVICE
 - [ ] Video thumbnails display, load efficiently and cache — implemented and unit-tested; NOT VERIFIED ON DEVICE
 - [ ] A single tap opens a video — implemented and unit-tested; NOT VERIFIED ON DEVICE

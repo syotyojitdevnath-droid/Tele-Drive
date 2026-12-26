@@ -85,7 +85,7 @@ All notable changes to TeleDrive, newest first. Entries under **Unreleased** are
 - The preview cache on phones is limited to 256 MB (was 1.5 GB), pictures to 48 MB. Copies left behind by "Open in system app" are removed. Settings → Storage shows the cache size and has a "Clear cache" button.
 
 ### Added
-- The lock screen shows "Developed by Ovi Nath" under the "Forgot passcode?" footer.
+- The lock screen shows "Developed by Syotyojit Dev Nath Ovi" under the "Forgot passcode?" footer.
 - Folder Sync: one-way copy of a phone folder into a TeleDrive folder. Pairs survive restarts. Changed files upload as new versions. Pairs have status, progress, counts, Sync now, pause, retry and remove. On Android you choose the folder with the system folder picker, new files are noticed while TeleDrive runs, and Android checks the folders about once an hour. An option keeps syncing in the background right away.
 - Android uploads continue when you leave the app or lock the phone, with a progress notification and a pause button. Unfinished uploads are saved and continue after a restart.
 - Pause, resume and cancel for uploads. Closing the transfer panel no longer drops waiting uploads.

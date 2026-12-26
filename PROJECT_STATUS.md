@@ -51,7 +51,7 @@ Verification levels are reported separately: automated tests and static checks, 
 
 | Req | Requirement | Status | Automated checks | Physical device |
 | --- | --- | --- | --- | --- |
-| R1 | Lock-screen credit "Developed by Ovi Nath" | IMPLEMENTED | source-contract test (`LockScreenCredit.test.ts`) | NOT VERIFIED |
+| R1 | Lock-screen credit "Developed by Syotyojit Dev Nath Ovi" | IMPLEMENTED | source-contract test (`LockScreenCredit.test.ts`) | NOT VERIFIED |
 | R2 | Reliable Android background uploads | IMPLEMENTED, not tested | Kotlin and Rust type checks only; the new page code has no unit tests | NOT VERIFIED |
 | R3 | Video thumbnails in folders | IMPLEMENTED | `thumbnails.test.ts`, `thumbnailCache.test.ts`, `thumbnailRequests.test.ts`, `videoThumbPolicy.test.ts` | NOT VERIFIED |
 | R4 | Single-tap video open; faster playback start | IMPLEMENTED | `tapActions.test.ts`, `chunkFeeder.test.ts`, `mediaStream.test.ts`, Rust `media_stream` | NOT VERIFIED |

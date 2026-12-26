@@ -442,7 +442,7 @@ export function LockScreen() {
           data-testid="lock-screen-developer-credit"
           className="text-[0.625rem] font-medium tracking-wide text-slate-400/80 dark:text-slate-500 select-none pointer-events-none text-center"
         >
-          Developed by Ovi Nath
+          Developed by Syotyojit Dev Nath Ovi
         </p>
       </div>
 
