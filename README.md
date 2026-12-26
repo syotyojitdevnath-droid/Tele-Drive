@@ -76,6 +76,16 @@ Details and the full list of limits are in [BUILD_GUIDE.md](./BUILD_GUIDE.md#fol
 Colors and font sizes are CSS-variable based so the Customize page can change them. After adding classes like
 `bg-[#abc123]` or `text-[11px]`, run `python3 scripts/apply-brand-vars.py` to convert them.
 
-## License
+## Copyright and License
 
-GPL-3.0-or-later. This project is based on the open-source TeleDrive application; see [LICENSE](./LICENSE).
+**Copyright © 2026 Syotyojit Dev Nath Ovi.**
+
+Project developer and maintainer: **Syotyojit Dev Nath Ovi**.
+
+This copyright notice applies only to original contributions that Syotyojit Dev Nath Ovi independently authored or otherwise owns, including eligible original modifications. It does not claim ownership of pre-existing material, third-party components, generated or template code, dependencies, or works belonging to other rights holders. Those materials retain their respective copyright notices and applicable licenses.
+
+This repository is distributed under **GPL-3.0-or-later** as stated in [LICENSE](./LICENSE). Any GPL-covered code, including applicable modified or combined portions, remains subject to the GPL and its requirements. This notice does not replace, override, or remove the GPL or any required third-party attribution.
+
+**TeleDrive** is used as the public-facing application name. This notice does not claim exclusive trademark ownership of that name.
+
+See [COPYRIGHT.md](./COPYRIGHT.md) for the project copyright and attribution scope.
