@@ -6,13 +6,13 @@ Last reviewed: 26 December 2026.
 
 - Repository: `syotyojitdevnath-droid/Tele-Drive`.
 - Canonical branch: `main`.
-- Current application version: **0.1.8**. The version declarations in `package.json`, `src-tauri/tauri.conf.json`, Rust and Android configuration are the source of truth.
+- Current application version: **0.1.13**. The version declarations in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, Rust, Android and iOS configuration are the source of truth.
 - The complete 0.1.8 source was imported to `main` in commit `730cc66191f7d183216efb59e31bbb099cf453eb`. Later cleanup commits may be newer than that source-import commit.
-- No `v0.1.8` tag or GitHub Release has been created. Do not create a tag or publish a release unless the user explicitly asks.
+- Latest published GitHub Release: **v0.1.13**, with v0.1.12 retained as the previous release. The v0.1.11 and v0.1.10 releases still have older APK assets; removal of those release assets remains pending. Do not delete v0.1.12 or v0.1.13.
 
 ## Which documents are current
 
-- `CHANGELOG.md`: version history, including the 0.1.8 changes.
+- `CHANGELOG.md`: version history through 0.1.13.
 - `BUILD_GUIDE.md`: build and release procedures. Check the current app version before using any version-specific command.
 - `PROJECT_STATUS.md` and `TASK_CHECKLIST.md`: historical v0.1.7 snapshots, not live status reports. Their notes about there being no Git remote or no GitHub Actions run were true at the time they were written and are now obsolete.
 - `IMPLEMENTATION_LOG.md`: chronological record of the original v0.1.7 engineering work. Preserve it as history; do not treat its old branch and remote details as current instructions.
