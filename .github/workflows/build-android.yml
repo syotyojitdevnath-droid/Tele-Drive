@@ -201,7 +201,7 @@ jobs:
 
       - name: Publish GitHub Release (the app's update checker reads this)
         if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.stable == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: release-dist/apk/teledrive.apk
           generate_release_notes: true
